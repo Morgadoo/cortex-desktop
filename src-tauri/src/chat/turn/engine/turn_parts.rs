@@ -621,6 +621,7 @@ pub(super) fn tools_for_turn(
     let mut note_source = None;
     let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
     offered.splice(1..1, builtins::definitions_from(&bench(host), state));
+    scheduled::offer_connected(&mut offered, registry, &state.calendars());
     offered.push(read_tool_output_tool());
     offered.extend(state.openapi_tools().iter().cloned());
     offered.extend(state.feed_tools().iter().cloned());

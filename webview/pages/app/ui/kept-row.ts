@@ -48,7 +48,8 @@ export class Rows {
 
   append(...rows: (HTMLElement | Row)[]) {
     for (const row of rows) {
-      let key = 'make' in row ? (row.key ?? '') : (row.dataset.row ?? row.className.split(' ')[0]!);
+      // Never a whole number alone: an object would put it before the others.
+      let key = ['row', 'make' in row ? row.key : (row.dataset.row ?? row.className.split(' ')[0])].join();
       while (key in this.controls) key += '+';
       this.controls[key] = row;
     }

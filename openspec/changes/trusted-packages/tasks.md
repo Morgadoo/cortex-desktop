@@ -4,18 +4,23 @@ The owner asked for the store before version 1. The open questions of the design
 
 ## Order until version 1
 
-Packages 3 and 4, with 6.3, in six pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
+Packages 3 and 4, with 6.3, and the updates of the list, in nine pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
 
 | | What | Tasks | Needs | Rust | Window |
 |---|---|---|---|---|---|
 | A | Fetching, and stored packages only | 3.3, 3.8 | 3.1–3.7 | 800 at most | none |
 | B1 | The rules applied in the store, and the questions as values | 4.3b | A: the times and the project with each request | 450 at most | none |
 | B2 | Limits on names, work and disk, and work that stops when its connection closes | 4.4 | B1: what a package brings, and the questions | 420 at most | none |
-| C | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | B1 and B2: the cases in which a person is asked | 350 | 250 |
+| C1a | Which version ranges a project and its packages ask for | 4.5a | B1 and B2 | 280 | none |
+| C1b | Which version that waits is needed, and saying so | 4.5b | C1a | 300 | none |
+| C2 | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | C1b: what a card has to list | 280 | 250 |
 | D | The limit of space, npm's scripts off, and the activity log | 6.3, 4.6, 3.9 | C: asking before something in use is removed | 230 | 60 |
-| E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D merged, the owner's reading, and a person's yes | 40 | none |
+| U | The list of reports updated every day, signed with a key of its own | 5.1, 5.2, 5.3 | D; the public key, which the owner makes | 220, and 90 for the workflow; 380 at most in all | 50 |
+| E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D and U merged, the owner's reading, and a person's yes | 40 | none |
 
-Later: package 5 and the rest of package 6. Until package 5 the list of reports changes only with a new release of Cortex (design D10).
+F, updates, comes after E. It is agreed in outline (design D19), in two pull requests of about 300 and 190 lines, and no code of it is written before E is done.
+
+Later: the rest of packages 5 and 6.
 
 ## 1. V1.7 `builtin-three` (S): 3D apps and games work offline
 
@@ -62,7 +67,9 @@ Off in release builds until package 4 is merged.
 - [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
 - [x] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Reading that lockfile makes Git fetch nothing. Until then the store refuses only what is reported or does not match its checksum
 - [x] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
-- [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer. Look again at the 140 new names a day, and at a limit of a day for names that do not exist (design D8)
+- [ ] 4.5a Read the version ranges of the project's own files and of the packages shown, with limits, as npm, pip, uv, Poetry and Cargo read them (design D17)
+- [ ] 4.5b Find out which version that waits is needed, and say it in the command's result, with limits on time and memory (design D17)
+- [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer. One card for each command, which lists what is needed, and a card after 20 names a day that do not exist (design D17)
 - [ ] 4.6 npm scripts off, and the list of those not run
 - [ ] 4.7 Security review of packages 3 and 4. Before it, the encryption setting says that the cache of packages stays plain (design D5)
 - [ ] 4.8 [owner] Turn the store on for isolated commands on Linux. Only after the owner has read the review of 4.7 and what the store does, and a person has said yes to turning it on: no earlier yes counts for this, and no agent decides it. Then a user journey that installs a package from a registry on this computer
@@ -70,10 +77,10 @@ Off in release builds until package 4 is merged.
 
 ## 5. V1.11 `package-alerts` (M): reports that come later
 
-- [ ] 5.1 `Purpose::PackageReports`; update by changed records, with the full download after a long gap
-- [ ] 5.2 Compare stored files and inventories again; stop serving what was reported
+- [ ] 5.1 `Purpose::PackageReports`; a workflow that makes, signs and publishes the list once a day, and the app that checks it and replaces its own (design D18)
+- [ ] 5.2 Compare the repositories again after an update; stop serving what was reported
 - [ ] 5.3 The alert in Hoje and on the page; what is known and what is not; clear it when the report is withdrawn
-- [ ] 5.4 "Replace it" opens a Code task with the package, the versions and the report
+- [ ] 5.4 "Replace it" opens a Code task with the package, the versions and the report. The same button as 7.2
 - [ ] 5.5 Test the whole path with a made-up report, also with Privado on and after a restart
 - [ ] 5.6 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
@@ -87,3 +94,10 @@ Off in release builds until package 4 is merged.
 - [ ] 6.6 Update `docs/versao-pessoal-1.md`, `docs/network.md`, `changelog.md` and the plan
 - [ ] 6.7 Read layout 13 of `pnpm-lock.yaml`, once pnpm 13 is out and the layout is final. Until then the page says that it does not know the file
 - [ ] 6.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
+
+## 7. Part F `package-updates` (M): newer versions
+
+- [ ] 7.1 What each project could be updated to, in the order of design D19, with what waits and until when
+- [ ] 7.2 One button for one update and one for all the small ones, each a Code task in its own copy with the project's tests
+- [ ] 7.3 The daily look, off until the person turns it on, with a `Purpose` of its own and its row in `docs/network.md`
+- [ ] 7.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

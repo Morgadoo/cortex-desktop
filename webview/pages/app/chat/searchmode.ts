@@ -19,6 +19,7 @@ import { type PluralForms, plural } from '../core/plural';
 import { scrollBehavior } from '../ui/motion';
 import { activity } from '../ui/activity';
 import { attachmentsOf, type Card, sourceOf } from './search-cards';
+import { sitesAndPages } from './source-sites';
 
 const KIND: Record<Card['kind'], [string, string]> = {
   library: ['library', 'Library'],
@@ -76,7 +77,8 @@ export function openSearchMode(initial = '') {
       clear(answer, h('div', { class: 'status-line' }, activity('loading'), ' Reading the results…'));
       try {
         const text = await invoke<string>('chat_answer_from_results', { model: state.model, query, cards: cards.map(sourceOf) });
-        clear(answer, h('div', { class: 'markdown' }, markdown(text)));
+        const sources = () => sitesAndPages(cards.map((c) => c.kind === 'web' && c.url));
+        clear(answer, h('div', { class: 'markdown' }, markdown(text, { sources })));
         // [n] in the answer jumps to card n.
         linkCitations(answer, cards.length, (n) => grid.querySelector<HTMLElement>(`[data-card="${n}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
       } catch (e) {

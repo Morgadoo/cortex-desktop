@@ -52,7 +52,7 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
   const domainList = (domains: string[]) => (domains.length ? h('div', { class: 'agent-net-domains' }, ...domains.map((d) => chip({ icon: 'globe', label: d, onRemove: () => void change(d, 'remove') }))) : null);
 
   const addRow = () => {
-    const input = h('input', { class: 'input input-sm', placeholder: 'example.com or *.example.com', 'aria-label': 'Domain to approve' });
+    const input = h('input', { class: 'input input-sm', dir: 'ltr', placeholder: 'example.com or *.example.com', 'aria-label': 'Domain to approve' });
     const error = h('p', { class: 'agent-net-error', hidden: true, role: 'alert' });
     const add = async () => {
       const done = await change(input.value, 'add');

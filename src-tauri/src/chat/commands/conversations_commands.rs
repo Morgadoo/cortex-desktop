@@ -575,15 +575,16 @@ pub fn chat_context_breakdown(
         .clone()
         .or_else(|| providers::load(&dir).default_model)
         .unwrap_or_default();
+    let cache = state.part::<crate::chat::turn::state_cache::TurnStateCache>();
+    let turn = cache.at(&dir);
+    let window = turn.context_window(&reference);
     Ok(crate::chat::context::breakdown(
         &c.messages,
         c.summary.as_ref(),
         c.cleared_upto,
         c.usage.context_tokens,
-        state
-            .part::<crate::chat::turn::state_cache::TurnStateCache>()
-            .at(&dir)
-            .context_window(&reference),
+        (window, turn.knows_window(&reference)),
+        engine::summarizes_past(&c, window),
         &c.prompt_parts,
     ))
 }

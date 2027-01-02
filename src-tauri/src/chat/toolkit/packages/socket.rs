@@ -92,9 +92,16 @@ pub(super) const UNREACHED: &str = "Packages cannot be fetched from npm, PyPI or
     still run. Do not try to install packages again; tell the person.";
 
 impl Words {
-    pub(crate) fn told(&self, failed: bool) -> Vec<String> {
+    /// `failed` is what a command that failed printed, or the end of it; `None` for one that ended
+    /// well, for which nothing is looked for.
+    pub(crate) async fn told(&self, failed: Option<String>) -> Vec<String> {
         if self.reached.load(Ordering::Relaxed) {
-            return self.visit.said(failed);
+            let Some(output) = failed else {
+                return self.visit.said(None);
+            };
+            let visit = self.visit.clone();
+            let needed = tokio::task::spawn_blocking(move || visit.needed(&output)).await;
+            return self.visit.said(Some(&needed.unwrap_or_default()));
         }
         let mut told = self
             .unreached

@@ -21,6 +21,16 @@ pub const FIND_TOOLS: &str = "find_tools";
 pub const DEFER_OVER: usize = 30;
 /// Tools one search loads.
 const MATCHES: usize = 8;
+/// The part of a request's words, by weight, that a tool must have to be loaded for them. Chosen on
+/// requests written before it: at 0.40 "send an email" still loaded the canvas, and at 0.50 tools
+/// that were right began to be left out.
+const FITS: f64 = 0.45;
+/// English words that say nothing about a tool. Any two descriptions share some of them.
+const SMALL_WORDS: &str = " an and any are as at be by can do does for from get has have how in \
+    into is it its me my new of on or our out please so some that the their them then there these \
+    this to up us use used user users want was what when where which who will with you your ";
+/// Up to this many tools are listed with what they do; more go by name alone.
+const LISTED_IN_FULL: usize = 40;
 /// Connectors always offered in full: the core of working with files, commands and the web.
 const CORE: &[&str] = &[
     "filesystem",
@@ -137,7 +147,8 @@ pub(in crate::chat::turn) fn find_tools_tool() -> ChatTool {
     ChatTool {
         name: FIND_TOOLS.into(),
         description: "Find and load tools that are not loaded yet (see \"More tools\" in your instructions). \
-            Describe what you need to do; the best matches are loaded and can be called from your next step."
+            Name the tool, or describe in English what you need to do: what fits is loaded and can be \
+            called from your next step. When nothing fits, you get the list of what there is."
             .into(),
         parameters: json!({
             "type": "object",
@@ -150,7 +161,17 @@ pub(in crate::chat::turn) fn find_tools_tool() -> ChatTool {
     }
 }
 
-/// The deferred tools that best match `query`, by shared words in name and description.
+/// The words of `query` that are names of deferred tools, and the rest of it.
+fn names_and_rest<'a>(offered: &[ChatTool], query: &'a str) -> (Vec<&'a str>, String) {
+    let words = query.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c)));
+    let (names, rest): (Vec<&str>, Vec<&str>) =
+        words.partition(|w| offered.iter().any(|t| findable(t) && t.name == *w));
+    (names, rest.join(" "))
+}
+
+/// The deferred tools that fit `query`, best first: those it names, then those that share enough
+/// of its other words ([`FITS`]) in name and description. A name hides nothing, because some are
+/// ordinary words (`canvas`, `delegate`).
 pub(in crate::chat::turn) fn search<'a>(
     offered: &'a [ChatTool],
     query: &str,
@@ -158,6 +179,9 @@ pub(in crate::chat::turn) fn search<'a>(
 ) -> Vec<&'a ChatTool> {
     use crate::chat::retrieval::{tokens, Corpus};
     let candidates: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
+    let (names, rest) = names_and_rest(offered, query);
+    let is_named = |t: &ChatTool| names.contains(&t.name.as_str());
+    let named = candidates.iter().copied().filter(|t| is_named(t));
     // The name counts three times; words match as prefixes, so `email` finds `emails`.
     let corpus = Corpus::new(candidates.iter().map(|t| {
         let name = tokens(&t.name.replace("__", " ").replace('_', " "));
@@ -168,12 +192,14 @@ pub(in crate::chat::turn) fn search<'a>(
         words
     }))
     .with_prefixes();
-    corpus
-        .search(query)
-        .into_iter()
-        .take(limit)
+    let words = telling_words(&rest);
+    let shares = corpus.shares(&words);
+    let ranked = corpus.rank(&words).into_iter();
+    let fit = ranked
+        .filter(|(i, _)| shares[*i] >= FITS)
         .map(|(i, _)| candidates[i])
-        .collect()
+        .filter(|t| !is_named(t));
+    named.chain(fit).take(limit).collect()
 }
 
 /// Runs `find_tools`: the matches, as the tool result, and the names to load.
@@ -193,6 +219,19 @@ pub(in crate::chat::turn) fn find_with(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let lexical = search(offered, query, MATCHES * 3);
+    let (names, rest) = names_and_rest(offered, query);
+    let is_named = |t: &ChatTool| names.contains(&t.name.as_str());
+    // Something else was asked for beside the tools named, and no tool fits it by its words.
+    let unmet = semantic.is_none()
+        && !names.is_empty()
+        && lexical.iter().all(|t| is_named(t))
+        && !telling_words(&rest).is_empty();
+    let note = if lexical.is_empty() {
+        "Nothing fits by its words. These are the nearest in meaning and are loaded; if none does \
+         it, there is no tool for it."
+    } else {
+        "These tools are loaded; call them from your next step."
+    };
     let mut found: Vec<&ChatTool> = match semantic {
         Some(semantic) => {
             let candidates: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
@@ -203,11 +242,11 @@ pub(in crate::chat::turn) fn find_with(
                 .filter_map(|n| index(n))
                 .take(MATCHES * 3)
                 .collect();
-            crate::chat::retrieval::fuse_ranks(&[by_words, by_meaning])
-                .into_iter()
-                .take(MATCHES)
-                .map(|i| candidates[i])
-                .collect()
+            let fused = crate::chat::retrieval::fuse_ranks(&[by_words, by_meaning]);
+            let mut best: Vec<&ChatTool> = fused.into_iter().map(|i| candidates[i]).collect();
+            best.sort_by_key(|t| !is_named(t));
+            best.truncate(MATCHES);
+            best
         }
         None => lexical.into_iter().take(MATCHES).collect(),
     };
@@ -218,18 +257,58 @@ pub(in crate::chat::turn) fn find_with(
         found.splice(0..0, canvas);
     }
     if found.is_empty() {
-        return (
-            json!({ "query": query, "matches": [], "note": "No tool matched; try other words." })
-                .to_string(),
-            Vec::new(),
-        );
+        return (nothing_fits(offered, query), Vec::new());
     }
     let matches: Vec<Value> = found
         .iter()
         .map(|t| json!({ "name": t.name, "description": crate::support::text::clip(&t.description, 300) }))
         .collect();
-    let text = json!({ "query": query, "matches": matches, "note": "These tools are loaded; call them from your next step." }).to_string();
+    let mut said = json!({ "query": query, "matches": matches, "note": note });
+    if unmet {
+        said["there_is"] = there_is(offered, &found).into();
+        said["note"] =
+            "The tools you named are loaded; call them from your next step. Nothing fits \
+                        the other words by itself: if a tool in `there_is` does the rest, call \
+                        find_tools with its name."
+                .into();
+    }
+    let text = said.to_string();
     (text, found.iter().map(|t| t.name.clone()).collect())
+}
+
+/// The words of a request that say something about a tool.
+fn telling_words(text: &str) -> Vec<String> {
+    let mut words = crate::chat::retrieval::tokens(text);
+    words.retain(|w| !SMALL_WORDS.split(' ').any(|small| small == w));
+    words
+}
+
+/// Every tool there is to load but those in `loaded`, a line each.
+fn there_is(offered: &[ChatTool], loaded: &[&ChatTool]) -> Vec<String> {
+    let waits = |t: &&ChatTool| findable(t) && !loaded.iter().any(|l| l.name == t.name);
+    let all: Vec<&ChatTool> = offered.iter().filter(waits).collect();
+    let line = |t: &&ChatTool| {
+        let what = t.description.split(". ").next().unwrap_or_default();
+        match all.len() > LISTED_IN_FULL {
+            true => t.name.clone(),
+            false => format!("{}: {}", t.name, crate::support::text::clip(what, 120)),
+        }
+    };
+    all.iter().map(line).collect()
+}
+
+/// What `find_tools` says when nothing fits: that, and every tool there is to load, for the model
+/// to judge. Words in another language than the descriptions' never fit, and a list needs none.
+fn nothing_fits(offered: &[ChatTool], query: &str) -> String {
+    json!({
+        "query": query,
+        "matches": [],
+        "there_is": there_is(offered, &[]),
+        "note": "Nothing fits those words, and nothing was loaded. `there_is` has every tool that \
+                 can be loaded: if one does it, call find_tools with its name. If none does, there \
+                 is no tool for it: use those you have, or tell the user it cannot be done here."
+    })
+    .to_string()
 }
 
 /// The part of the instructions that says which tools wait to be loaded: a connector's by their
@@ -431,5 +510,134 @@ mod semantic_tests {
         ]);
         let (_, names) = find_with(&offered, &args, semantic);
         assert_eq!(names[0], "mcp-x__list_events");
+    }
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    /// The app's own tools, as a new profile has them.
+    fn app_tools() -> Vec<ChatTool> {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = crate::chat::turn::builtins::definitions(&Default::default(), dir.path());
+        all.extend(crate::chat::script_tools::builtin_definitions());
+        all
+    }
+
+    fn ask(offered: &[ChatTool], query: &str) -> (Value, Vec<String>) {
+        let (text, names) = find(offered, &json!({ "query": query }));
+        (serde_json::from_str(&text).unwrap(), names)
+    }
+
+    /// Without an email connection nothing sends email, and "an" is no reason to load the canvas.
+    #[test]
+    fn what_no_tool_does_loads_nothing_and_shows_what_there_is() {
+        let offered = app_tools();
+        let waiting = offered.iter().filter(|t| findable(t)).count();
+        for query in ["send an email", "enviar email", "إرسال بريد إلكتروني"] {
+            let (said, names) = ask(&offered, query);
+            assert!(names.is_empty(), "{query}: {names:?}");
+            assert_eq!(said["there_is"].as_array().unwrap().len(), waiting);
+            assert!(said["note"]
+                .as_str()
+                .unwrap()
+                .contains("nothing was loaded"));
+        }
+    }
+
+    /// Words in another language fit no description: the list comes, and a name from it loads.
+    #[test]
+    fn a_tool_is_loaded_by_its_name_in_any_language() {
+        let offered = app_tools();
+        for query in [
+            "quanto gastei esta semana",
+            "cuánto gasté esta semana",
+            "combien j'ai dépensé",
+            "wie viel habe ich ausgegeben",
+            "كم أنفقت هذا الأسبوع",
+        ] {
+            let (said, _) = ask(&offered, query);
+            let listed = said["there_is"].as_array().unwrap();
+            let shown = |l: &Value| l.as_str().unwrap().starts_with("usage_stats: ");
+            assert!(listed.iter().any(shown), "{query}: {said}");
+        }
+        assert_eq!(ask(&offered, "usage_stats").1, ["usage_stats"]);
+        assert_eq!(
+            ask(&offered, "usar `usage_stats`, por favor").1,
+            ["usage_stats"]
+        );
+        assert_eq!(ask(&offered, "run_code").1[..2], ["canvas", "run_code"]);
+    }
+
+    /// Some names are ordinary words: one in a request hides nothing else that was asked for.
+    #[test]
+    fn a_name_comes_first_and_hides_nothing() {
+        let mut offered = app_tools();
+        let one_word = offered
+            .iter()
+            .filter(|t| findable(t) && !t.name.contains('_'));
+        let one_word: Vec<&str> = one_word.map(|t| t.name.as_str()).collect();
+        assert_eq!(one_word, ["delegate", "canvas"]);
+        let mut issue = offered[0].clone();
+        issue.name = "mcp-tracker__create_issue".into();
+        issue.connector_id = Some("mcp-tracker".into());
+        issue.description = "Create an issue in a repository.".into();
+        offered.push(issue);
+        // What fits by words comes after what was named.
+        let (said, names) = ask(&offered, "canvas, create an issue");
+        assert_eq!(names, ["canvas", "mcp-tracker__create_issue"]);
+        assert!(said.get("there_is").is_none());
+        let query = "Put the sales in a canvas and create an issue in the tracker";
+        assert_eq!(ask(&offered, query).1, names);
+        // With a second tool as near, neither fits well enough: the rest is shown instead,
+        // without what is loaded.
+        let mut list = offered.last().unwrap().clone();
+        list.name = "mcp-tracker__list_issues".into();
+        list.description = "List the issues of a repository.".into();
+        offered.push(list);
+        let (said, names) = ask(&offered, query);
+        assert_eq!(names, ["canvas"]);
+        let listed = said["there_is"].as_array().unwrap();
+        let has = |name: &str| listed.iter().any(|l| l.as_str().unwrap().starts_with(name));
+        assert!(has("mcp-tracker__create_issue: ") && !has("canvas"));
+        // A name alone brings no list, and the limit holds however many are named.
+        assert!(ask(&offered, "canvas").0.get("there_is").is_none());
+        let all: Vec<String> = offered
+            .iter()
+            .filter(|t| findable(t))
+            .map(|t| t.name.clone())
+            .collect();
+        assert_eq!(ask(&offered, &all.join(" ")).1.len(), MATCHES);
+    }
+
+    /// The tools that were named stay first when others are nearer in meaning.
+    #[test]
+    fn a_name_comes_before_what_is_near_in_meaning() {
+        let offered = app_tools();
+        let others = offered
+            .iter()
+            .filter(|t| findable(t) && t.name != "get_run");
+        let near: Vec<String> = others.map(|t| t.name.clone()).collect();
+        assert_eq!(near[..2], ["delegate", "canvas"]);
+        let asked = json!({ "query": "get_run canvas" });
+        let (_, names) = find_with(&offered, &asked, Some(near));
+        assert_eq!(names[..3], ["canvas", "get_run", "delegate"]);
+    }
+
+    /// Over a hundred connector tools are shown by name alone.
+    #[test]
+    fn a_long_list_goes_by_name() {
+        let mut one = app_tools().remove(0);
+        one.connector_id = Some("mcp-crm".into());
+        one.description = "Generic operation".into();
+        let named = |i| ChatTool {
+            name: format!("mcp-crm__op_{i}"),
+            ..one.clone()
+        };
+        let offered: Vec<ChatTool> = (0..=LISTED_IN_FULL).map(named).collect();
+        assert_eq!(ask(&offered, "zzz").0["there_is"][0], "mcp-crm__op_0");
+        let few = ask(&offered[1..], "zzz").0;
+        assert_eq!(few["there_is"][0], "mcp-crm__op_1: Generic operation");
     }
 }
