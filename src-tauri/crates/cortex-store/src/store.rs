@@ -202,6 +202,10 @@ pub struct Conversation {
     /// what they said is an earlier version of it ([`Part::Draft`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<(usize, ())>,
+    /// The messages that the person wrote in the app, by index, and whether for a model on this
+    /// computer. Any other may be a routine's, a messenger's, another agent's, or an older one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_words: Vec<(usize, bool)>,
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
@@ -385,6 +389,7 @@ impl Conversation {
             thought: Vec::new(),
             cut_thoughts: Vec::new(),
             drafts: Vec::new(),
+            own_words: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
             unanswered: None,

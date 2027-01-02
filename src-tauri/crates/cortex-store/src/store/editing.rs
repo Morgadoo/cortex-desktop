@@ -273,6 +273,7 @@ pub fn branch_copy(
             shift_all(&mut conversation.thought, end, len);
             conversation.cut_thoughts.retain(|(i, _)| *i < end);
             shift_all(&mut conversation.drafts, end, len);
+            shift_all(&mut conversation.own_words, end, len);
             shift_all(&mut conversation.notices, end, len);
             shift_all(&mut conversation.routes, end, len);
             conversation.branches.retain(|v| v.start() < end);
@@ -398,6 +399,7 @@ pub fn delete_exchanges(
         // Of a reply with nothing else left, the thought is keyed to the message that follows.
         shift_all(&mut conversation.cut_thoughts, start + 1, end + 1);
         shift_all(&mut conversation.drafts, start, end);
+        shift_all(&mut conversation.own_words, start, end);
         shift_all(&mut conversation.notices, start, end);
         shift_all(&mut conversation.routes, start, end);
         // A limit stop belongs to the answer it ended: gone with it, moved back with later ones.
@@ -439,6 +441,13 @@ pub(super) fn shift_all<T>(entries: &mut Vec<(usize, T)>, start: usize, end: usi
 /// Index of the last message the user typed.
 pub fn last_prompt(conversation: &Conversation) -> Option<usize> {
     conversation.messages.iter().rposition(is_prompt)
+}
+
+/// The messages that somebody wrote, by index: not the button Continue, nor the app's own check.
+pub fn written(conversation: &Conversation) -> impl DoubleEndedIterator<Item = usize> + '_ {
+    let is_written =
+        |i: &usize| is_prompt(&conversation.messages[*i]) && !is_nudge(conversation, *i);
+    (0..conversation.messages.len()).filter(is_written)
 }
 
 /// Moves a branch point saved in the old single-point format into the tree.
@@ -579,6 +588,7 @@ pub fn select_version(
     conversation.thought.retain(|(i, _)| *i < start);
     conversation.cut_thoughts.retain(|(i, _)| *i < start);
     conversation.drafts.retain(|(i, _)| *i < start);
+    conversation.own_words.retain(|(i, _)| *i < start);
     conversation.notices.retain(|(i, _)| *i < start);
     conversation.routes.retain(|(i, _)| *i < start);
     conversation.ratings.retain(|(i, _)| *i < start);
