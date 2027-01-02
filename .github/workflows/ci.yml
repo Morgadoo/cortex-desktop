@@ -64,7 +64,7 @@ jobs:
       # Here, as this job always runs: a change to one workflow alone can bring the fault.
       - name: What is called by its path can be executed
         run: python3 -B scripts/test_script_modes.py
-      - name: What the workflows run is pinned
+      - name: The workflows run what is pinned, and their verdict counts every job
         run: python3 -B scripts/test_workflows.py
       - name: Sort the changed files
         id: sort
@@ -605,3 +605,18 @@ jobs:
         run: >-
           cargo test --features test-utils,local-models --lib -- --ignored --nocapture --test-threads=1
           a_qdrant_server a_tika_server a_downloaded padding_is_neutral waiting_requests_are_batched
+
+  # The one check that the rule protecting master asks for. A skipped job's name can differ from the name
+  # it has when it runs, so no other check can be asked for by name on every pull request.
+  all-checks:
+    name: All checks
+    needs: [changes, webview, rust, e2e, platforms, live]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Every job that should run passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B scripts/all-checks.py
