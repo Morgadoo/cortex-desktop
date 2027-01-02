@@ -403,6 +403,12 @@ const THINGS: Record<string, string> = {
   'confidential-knowledge': 'Confidential pages',
 };
 
+/** Why a sync stopped at a limit (`TOO_LARGE` and `TOO_MUCH` in `sync/place.rs`), the first after the file's name. */
+const SYNC_LIMITS = [
+  'This file in the sync folder is too large, so nothing was synced. Nothing was changed or deleted. It may be damaged: your sync service may have an earlier version.',
+  'The sync folder holds more than 4 GB, which is more than Cortex can sync. Nothing was changed or deleted. To go on, remove what you no longer need on each computer and choose an empty sync folder.',
+];
+
 /** The app's name for the synced file at `path`, also once it was set aside; a title or another path as it is. */
 function thing(path: string): HTMLElement {
   const at = /^(?:chat\/sync-kept\/(?:artifacts\/)?[0-9a-f]{12}\/)?(?:chat\/(?:canvases\/(?=confidential-))?|(?=skills\/))([a-z-]+)[/.]/.exec(path);
@@ -505,6 +511,8 @@ export function syncCard(): HTMLElement {
                 { class: 'grow' },
                 h('strong', {}, 'Some things did not sync:'),
                 view.lastErrors.slice(0, 5).map((why) => {
+                  const limit = SYNC_LIMITS.find((said) => why.endsWith(said));
+                  if (limit) return h('div', {}, h('span', { class: 'no-translate', dir: 'auto' }, why.slice(0, -limit.length)), h('span', {}, limit));
                   const [path, ...reason] = why.split(': ');
                   return h('div', {}, thing(path!), ': ', h('span', { class: 'no-translate', dir: 'auto' }, reason.join(': ')));
                 })
