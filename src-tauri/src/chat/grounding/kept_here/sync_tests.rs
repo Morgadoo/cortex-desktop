@@ -445,3 +445,137 @@ fn a_damaged_confidential_list_opens_nothing() {
         }
     }
 }
+
+const CHATS: &str = "chat/canvases/confidential-chats.json";
+
+fn save_chat(dir: &Path, id: &str, confidential: bool) {
+    let mut chat = store::Conversation::new(id.into(), None, None);
+    chat.confidential = confidential;
+    store::save_conversation(dir, &chat).unwrap();
+}
+
+fn chat_stays(dir: &tempfile::TempDir, id: &str) -> bool {
+    Chats::now(dir.path()).stay([id])
+}
+
+/// The other device had an older copy of the chat, still open: the id tells it, in the same sync that
+/// takes the chat away, and after that copy is gone for good.
+#[test]
+fn a_chat_deleted_elsewhere_is_known_by_its_id() {
+    let shared = Shared::new();
+    let (a, b) = (device(), device());
+    save_chat(a.path(), "one", false);
+    shared.sync(&a);
+    shared.sync(&b);
+    save_chat(a.path(), "one", true);
+    assert!(chat_stays(&a, "one") && !chat_stays(&b, "one"));
+    kept_here::delete_chat(a.path(), "one").unwrap();
+    shared.sync(&a);
+    shared.sync(&b);
+    assert!(store::is_gone(b.path(), "one"));
+    assert!(chat_stays(&b, "one"), "the copy in its trash was open");
+    for dir in [&a, &b] {
+        kept_here::delete_chats_forever(dir.path(), None).unwrap();
+        assert!(chat_stays(dir, "one"));
+    }
+}
+
+/// The deletion came without the list, as from an earlier Cortex: this device adds the id itself, and
+/// gives it to the others.
+#[test]
+fn a_device_adds_the_id_of_a_chat_that_a_sync_deleted() {
+    let shared = Shared::new();
+    let (a, b) = (device(), device());
+    save_chat(a.path(), "one", true);
+    shared.sync(&a);
+    shared.sync(&b);
+    store::delete_conversation(a.path(), "one").unwrap();
+    std::fs::remove_dir_all(a.path().join("chat/trash")).unwrap();
+    shared.sync(&a);
+    shared.sync(&b);
+    assert!(store::is_gone(b.path(), "one") && text(b.path(), CHATS).is_none());
+    assert!(chat_stays(&b, "one") && !chat_stays(&a, "one"));
+    kept_here::delete_chats_forever(b.path(), None).unwrap();
+    assert!(chat_stays(&b, "one"));
+    shared.sync(&b);
+    shared.sync(&a);
+    assert!(chat_stays(&a, "one"));
+}
+
+/// Both devices deleted a chat before they synced: both ids are kept.
+#[test]
+fn ids_added_on_two_devices_are_joined() {
+    let shared = Shared::new();
+    let (a, b) = (device(), device());
+    for (dir, id) in [(&a, "one"), (&b, "two")] {
+        save_chat(dir.path(), id, true);
+        kept_here::delete_chat(dir.path(), id).unwrap();
+        kept_here::delete_chats_forever(dir.path(), None).unwrap();
+    }
+    for dir in [&a, &b, &a, &b, &a] {
+        shared.sync(dir);
+    }
+    for dir in [&a, &b] {
+        let listed = text(dir.path(), CHATS).unwrap();
+        assert!(listed.contains("one") && listed.contains("two"), "{listed}");
+        assert!(chat_stays(dir, "one") && chat_stays(dir, "two"));
+    }
+}
+
+/// The list was damaged: until it is whole again each chat that is gone counts as confidential, and the
+/// good copy of the other device takes its place. A chat still in the trash is added to it again.
+#[test]
+fn a_damaged_list_of_chats_opens_nothing_and_is_mended() {
+    for damage in ["", "[{\"id\""] {
+        let shared = Shared::new();
+        let (a, b) = (device(), device());
+        save_chat(a.path(), "one", true);
+        kept_here::delete_chat(a.path(), "one").unwrap();
+        kept_here::delete_chats_forever(a.path(), None).unwrap();
+        shared.sync(&a);
+        shared.sync(&b);
+        save_chat(a.path(), "two", true);
+        kept_here::delete_chat(a.path(), "two").unwrap();
+        std::fs::write(a.path().join(CHATS), damage).unwrap();
+        assert!(["one", "two", "gone"].iter().all(|id| chat_stays(&a, id)));
+        assert!(kept_here::delete_chats_forever(a.path(), None).is_err());
+        let mended = shared.sync(&a).mended;
+        assert!(
+            mended.len() == 1 && mended[0].ends_with(CHATS),
+            "{mended:?}"
+        );
+        assert!(chat_stays(&a, "one") && chat_stays(&a, "two") && !chat_stays(&a, "gone"));
+        kept_here::delete_chats_forever(a.path(), None).unwrap();
+        shared.sync(&a);
+        shared.sync(&b);
+        for dir in [&a, &b] {
+            assert!(chat_stays(dir, "one") && chat_stays(dir, "two"));
+        }
+    }
+}
+
+#[test]
+fn the_list_of_chats_is_encrypted_with_the_rest() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("the_list_of_chats_is_encrypted_with_the_rest") {
+        return;
+    }
+    let dir = device();
+    let root = dir.path();
+    let go = |id: &str| {
+        save_chat(root, id, true);
+        kept_here::delete_chat(root, id).unwrap();
+        kept_here::delete_chats_forever(root, None).unwrap();
+    };
+    go("one");
+    at_rest::enable_with(root, [7; 32]).unwrap();
+    let sealed = || {
+        std::fs::read(root.join(CHATS))
+            .unwrap()
+            .starts_with(at_rest::MAGIC)
+    };
+    assert!(sealed() && chat_stays(&dir, "one"));
+    go("two");
+    assert!(sealed() && at_rest::status(root).waiting.is_empty());
+    assert!(chat_stays(&dir, "one") && chat_stays(&dir, "two") && !chat_stays(&dir, "gone"));
+}

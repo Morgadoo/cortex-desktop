@@ -1,0 +1,32 @@
+# Compares the locked versions of every library with the advisories published since, each Monday and by
+# hand. It builds nothing and needs no secret. When it fails, update the library, or write in
+# docs/releasing.md why the advisory does not reach Cortex and add it to src-tauri/.cargo/audit.toml.
+name: Dependencies
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    name: Known problems in libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Rust
+        working-directory: src-tauri
+        run: |
+          name=cargo-audit-x86_64-unknown-linux-musl-v0.23.0
+          curl --fail --location --silent --show-error --retry 3 --output "$RUNNER_TEMP/audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/$name.tgz"
+          echo "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811  $RUNNER_TEMP/audit.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-audit" audit
+      - name: npm
+        if: always()
+        run: npm audit --package-lock-only

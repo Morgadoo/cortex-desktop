@@ -124,9 +124,7 @@ pub(super) async fn message_agent(r: &Runner<'_>, arguments: &Value) -> tools::O
             ..TurnRequest::default()
         };
         // What the message says may come from what this chat read.
-        if host.registry().outside(from_chat).seen() > 0 {
-            host.registry().record_outside(&id, None);
-        }
+        host.registry().continue_exposure(from_chat, &id);
         let given = host.chat_state().part::<Handed>().to(&id, &gate.given());
         // A turn of its own, so the other agent's events stream to its chat as usual.
         let host = &set_to_work::SetToWork::by(host.clone(), from_chat);
@@ -135,9 +133,7 @@ pub(super) async fn message_agent(r: &Runner<'_>, arguments: &Value) -> tools::O
             .map_err(|_| "The other agent's turn stopped.".to_string())
             .map_err(ChatError::Invalid)?;
         // Its answer can carry what it read, so it counts for this chat too.
-        if host.registry().outside(&id).seen() > 0 {
-            host.registry().record_outside(from_chat, None);
-        }
+        host.registry().continue_exposure(&id, from_chat);
         let reply = reply_for(config_dir, &id, gate, &given)?;
         if reply.trim().is_empty() {
             return Err(ChatError::Invalid(format!(

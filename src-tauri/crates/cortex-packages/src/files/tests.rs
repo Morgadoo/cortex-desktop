@@ -4,7 +4,7 @@ const NOW: &str = "2026-12-31T10:00:00Z";
 /// Set in a process that a test starts: the root of its store, and what it does there.
 const CHILD: &str = "CORTEX_TEST_STORE";
 /// Somebody waits for the file.
-static WAITED: AtomicBool = AtomicBool::new(false);
+const WAITED: fn() -> bool = || false;
 
 fn now() -> DateTime<Utc> {
     NOW.parse().unwrap()
@@ -281,9 +281,7 @@ fn hashing_ends_when_nobody_waits_for_the_file() {
     let world = World::new();
     world.keep("left-1.tgz", b"one").unwrap();
     let (key, checksum) = (key("left-1.tgz"), announced(b"one"));
-    let left = world
-        .files
-        .open(&key, &checksum, now(), &AtomicBool::new(true));
+    let left = world.files.open(&key, &checksum, now(), &|| true);
     assert!(left.is_err());
 }
 

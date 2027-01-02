@@ -189,7 +189,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
                           : { kind: 'weekly', days: [...days].sort(), time: t };
       try {
         onSaved(
-          await api.saveTask({
+          await api.saveEditedTask({
             id: existing?.id ?? newId(),
             title: title.value.trim(),
             prompt: prompt.value.trim(),
@@ -231,7 +231,21 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       agent,
       showWebhook ? h('label', { class: 'field-label', title: WEBHOOK_HELP }, 'Tell a webhook when it finishes') : null,
       showWebhook ? webhook : null,
-      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
+      h(
+        'div',
+        { class: 'setting-row' },
+        h(
+          'div',
+          {},
+          h('strong', {}, 'Allow changes'),
+          h(
+            'small',
+            { class: 'muted' },
+            'Let runs write files or run commands without asking. After reading pages or messages, a run asks before it changes a file; one set to refuse can save the text as a document in Cortex instead. Off: a run asks you first.'
+          )
+        ),
+        allowChanges
+      ),
       actOutside.el,
       connections.map((c) => h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, CONNECTION_NAMES[c.id]), h('small', { class: 'muted' }, 'A run does not start while this is not connected.')), c.box)),
       existing?.needsChoice ? h('p', { class: 'hint', role: 'status' }, 'This routine used to do that by itself. Turn it on or leave it off, then save.') : null,

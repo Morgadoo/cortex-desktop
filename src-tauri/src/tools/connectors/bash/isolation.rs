@@ -425,7 +425,7 @@ pub(crate) async fn prepare(
     // would close every other site to it.
     let offline = !request.network || backends.podman.is_none();
     let shop = places.packages.as_ref();
-    let shop = shop.filter(|_| offline && backends.any());
+    let shop = shop.filter(|shop| offline && backends.any() && shop.is_on());
     let way = shop.map(|shop| caches::way(shop, request.folder));
     let (way, words) = way.transpose()?.unzip();
     let way = way.flatten();

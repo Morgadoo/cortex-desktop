@@ -34,6 +34,7 @@ pub trait ApprovalGate: Send + Sync {
         input: &Value,
         reason: Option<&ApprovalReason>,
         conversation: Option<&str>,
+        confidential: bool,
     ) -> ApprovalDecision;
 }
 

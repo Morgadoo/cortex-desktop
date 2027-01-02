@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use crate::chat::store::{CardItem, ChatCard, ConversationSummary, ShareMode};
 
 use super::{Log, Status};
+use crate::chat::kept_here::Chats;
 
 /// The sources a text cites: `chat:<id or prefix>` for each `[chat:<id>#<n>]` and
 /// `decision:<id>` or `notebook:<heading>` for project citations, each once, in order.
@@ -146,6 +147,36 @@ impl Retracted {
             }
         }
         out
+    }
+
+    /// [`Self::of`] once the decisions and the sections that `chats` keep here are taken out, when it is
+    /// given; also how many of those a chat would be told of. The lines that cite one are hidden too.
+    pub(crate) fn open(
+        unshared: Vec<String>,
+        log: Option<&mut Log>,
+        notebook: Option<&mut crate::chat::project_notebook::NotebookText>,
+        chats: Option<&Chats>,
+    ) -> (Self, usize) {
+        let Some(chats) = chats else {
+            return (Self::of(unshared, log.as_deref()), 0);
+        };
+        let (mut ids, mut apart) = (Vec::new(), 0);
+        let log = log.map(|log| {
+            let stays = |d: &mut super::Decision| chats.stay(d.chat());
+            for d in log.decisions.extract_if(.., stays) {
+                apart += usize::from(d.status == Status::Active);
+                ids.push(d.id);
+            }
+            &*log
+        });
+        let mut out = Self::of(unshared, log);
+        out.decisions.extend(ids);
+        if let Some(sections) = notebook.map(|n| n.set_apart(chats)).filter(|n| *n > 0) {
+            apart += sections;
+            // `filter_sources` says which are left.
+            out.visible_sections = Some(HashSet::new());
+        }
+        (out, apart)
     }
 
     pub(crate) fn is_empty(&self) -> bool {

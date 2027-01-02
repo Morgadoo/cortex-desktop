@@ -216,3 +216,44 @@ async fn always_counts_once_where_nothing_may_be_kept() {
     }
     assert!(crate::chat::grants::list(host.dir.path()).is_empty());
 }
+
+/// "Always allow" on the card of an agent that asks first about code is for that chat and for
+/// isolated code. Only where the mode asked too does it turn on the setting of every chat.
+#[tokio::test]
+async fn a_yes_to_an_agents_code_stays_in_its_chat_and_isolation() {
+    for (mode, every_chat) in [(ApprovalMode::Auto, false), (ApprovalMode::Ask, true)] {
+        let host = host(ApprovalDecision::Always);
+        if !isolated(&host) {
+            return;
+        }
+        let dir = host.dir.path();
+        let agent = agents::Agent {
+            id: "a1".into(),
+            name: "Ana".into(),
+            ask_tools: vec![sandbox::RUN_CODE.into()],
+            ..Default::default()
+        };
+        agents::save(dir, agent).unwrap();
+        let mut chat = Conversation::new("chat-1".into(), None, None);
+        chat.agent_id = Some("a1".into());
+        store::save_conversation(dir, &chat).unwrap();
+        let code = || {
+            vec![(
+                sandbox::RUN_CODE,
+                json!({ "language": "bash", "code": "echo hello" }),
+            )]
+        };
+        for _ in 0..2 {
+            turn(&host, mode, code()).await;
+            assert_eq!(reasons(&host).len(), 1, "{mode:?}");
+        }
+        assert_eq!(sandbox::always_allowed(dir), every_chat, "{mode:?}");
+        let kept = crate::chat::grants::list(dir).into_iter().map(|g| g.tool);
+        assert_eq!(kept.collect::<Vec<_>>(), ["isolated_code:run_code"]);
+        // Once nothing isolates it, the yes covers it no more.
+        let without = sandbox::unsandboxed_for_test();
+        without.lock().unwrap().push(dir.to_path_buf());
+        turn(&host, mode, code()).await;
+        assert_eq!(reasons(&host).len(), 2, "{mode:?}");
+    }
+}

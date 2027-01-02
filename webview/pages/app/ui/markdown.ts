@@ -23,7 +23,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 
 /** Model output as sanitized HTML. Never pass it to innerHTML without this. */
 /** Run on every rendered Markdown fragment; favicon.ts adds icons and hover cards to citations. */
-export const markdownHooks: ((root: DocumentFragment) => void)[] = [];
+export const markdownHooks: ((root: DocumentFragment, sources?: () => ReadonlySet<string>) => void)[] = [];
 
 function renderMath(root: DocumentFragment, formulas: Formula[]) {
   if (!formulas.length) return;
@@ -105,7 +105,8 @@ const EXTENSIONS: Record<string, string> = {
   csv: 'csv',
 };
 
-export function markdown(text: string, options: { breaks?: boolean; openFence?: boolean; fold?: boolean } = {}): DocumentFragment {
+/** `sources`: the sites and pages a reply really got; nothing is asked for any other link. */
+export function markdown(text: string, options: { breaks?: boolean; openFence?: boolean; fold?: boolean; sources?: () => ReadonlySet<string> } = {}): DocumentFragment {
   perfCount('markdown');
   perfCount('markdown-chars', text.length);
   const { html, math, writing } = markdownSource(text, options);
@@ -169,7 +170,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
         'div',
         { class: 'writing-block' },
         h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', { class: 'app-text' }, 'Text'), copy, writingBlocks.exportButton?.(body.trim())),
-        h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))
+        h('div', { class: 'writing-body' }, markdown(body, { breaks: true, sources: options.sources }))
       )
     );
   }
@@ -229,7 +230,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
     // A diagram is drawn from its code, which is not read as code.
     if (options.fold && lang !== 'mermaid') (options.openFence ? showWriting : foldLongCode)(wrap, code?.textContent ?? '');
   }
-  for (const hook of markdownHooks) hook(template.content);
+  for (const hook of markdownHooks) hook(template.content, options.sources);
   keepMarksWithCites(template.content);
   return template.content;
 }

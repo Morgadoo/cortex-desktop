@@ -93,7 +93,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The same two steps as the release's Linux job.
       - name: Free disk space
         if: runner.os == 'Linux'
@@ -108,11 +108,8 @@ jobs:
         run: |
           rustup toolchain install --profile minimal
           rustup target add ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: smoke-${{ matrix.target }}
-      - uses: actions/setup-node@v4
+      # No Rust cache, as in release.yml: a saved build can hold libraries that nothing checked.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -120,14 +117,20 @@ jobs:
       - name: llama-server for the packages
         shell: bash
         run: node scripts/fetch-llama-server.mjs --target ${{ matrix.target }}
+      # release.yml's own step; scripts/bundle-appimage.sh checks the AppImage's programs.
+      - name: The speech libraries, checked
+        shell: bash
+        run: |
+          scripts/fetch-sherpa-libs.sh ${{ matrix.target }}
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$GITHUB_WORKSPACE/src-tauri/target/prebuilt" >> "$GITHUB_ENV"
       - name: The list of reported packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: package-list
           path: src-tauri
-      - name: The helper of the package store
+      - name: The licences of every library
         if: runner.os == 'Linux'
-        run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
+        run: node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
       # The release settings without update packages (they need the signing key, and nothing is
       # published): ad hoc on macOS, unsigned on Windows. Windows makes the NSIS installer and the
       # MSI; an MSI's version cannot carry a pre-release part (-beta.3), so it gets the numbers
@@ -155,7 +158,10 @@ jobs:
         shell: bash
         env:
           CORTEX_RELEASES_REPO: ${{ github.repository }}
-        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.relay.conf.json' || '' }}
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--no-bundle' || '' }}
+      - name: The AppImage, with the WebKit that Debian maintains
+        if: runner.os == 'Linux'
+        run: scripts/bundle-appimage.sh --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
       - name: The installers and their sizes
         shell: bash
         run: |
@@ -170,25 +176,13 @@ jobs:
             done
           } | tee installers/sizes.md >> "$GITHUB_STEP_SUMMARY"
       # A WebKitWebDriver of another version starts the app and never sees its page, so the one of
-      # the WebKit inside the package goes with it, with the ICU that newer systems do not have.
+      # the WebKit inside the package goes with it (scripts/bundle-appimage.sh).
       - name: The driver of the package's WebKit, and the checksums
         if: runner.os == 'Linux'
         run: |
-          version=$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)
-          mkdir -p driver/lib && cd driver
-          apt-get download "webkit2gtk-driver=$version"
-          dpkg -x webkit2gtk-driver_*.deb unpacked
-          mv unpacked/usr/bin/WebKitWebDriver lib/
-          cp -L /usr/lib/x86_64-linux-gnu/libicu{data,uc,i18n}.so.70 lib/
-          rm -r unpacked webkit2gtk-driver_*.deb
-          echo "$version" > VERSION
-          printf '%s\n' '#!/bin/sh' 'lib=$(dirname "$(readlink -f "$0")")/lib' \
-            'LD_LIBRARY_PATH="$lib" exec "$lib/WebKitWebDriver" "$@"' > WebKitWebDriver
-          chmod +x WebKitWebDriver
-          ./WebKitWebDriver --help > /dev/null
-          cd .. && tar -czf installers/webdriver.tar.gz -C driver .
+          cp src-tauri/target/${{ matrix.target }}/release/bundle/appimage/webdriver.tar.gz installers/
           cd installers && sha256sum ./*.AppImage webdriver.tar.gz | tee SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installers-${{ matrix.platform }}
           path: installers
@@ -209,8 +203,8 @@ jobs:
     env:
       OUT: ${{ github.workspace }}/smoke-out
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: installers-${{ matrix.platform }}
           path: installers
@@ -218,7 +212,7 @@ jobs:
           github-token: ${{ github.token }}
       # On macOS the system's Python: on the Intel image, a server in the tool cache's Python
       # took no connections on 127.0.0.1, while /usr/bin/python3's did.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         if: runner.os == 'Windows'
         with:
           python-version: '3.12'
@@ -382,7 +376,7 @@ jobs:
             cat "$OUT/summary.txt" 2>/dev/null || echo "no summary"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: smoke-${{ matrix.platform }}

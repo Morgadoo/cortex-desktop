@@ -199,6 +199,7 @@ commands.allow = [
   "chat_assign_project",
   "chat_bookmark",
   "chat_cancel",
+  "chat_clear_typed",
   "chat_context_breakdown",
   "chat_conversation_text",
   "chat_correct_route",
@@ -230,6 +231,7 @@ commands.allow = [
   "chat_steer",
   "chat_suggest_card",
   "chat_try_now",
+  "chat_typed",
   "chat_widget_state",
 ]
 
@@ -383,6 +385,7 @@ identifier = "allow-chat-commands-notebook-commands"
 description = "A project's notebook (R4.3) (src/chat/commands/notebook_commands.rs)"
 commands.allow = [
   "chat_project_context",
+  "chat_project_marks",
   "chat_project_notebook",
   "chat_project_notebook_version",
   "chat_refresh_project_notebook",

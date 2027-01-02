@@ -23,6 +23,7 @@
 #   message-bar  a press, the focus and a menu of the message box survive a drawing, and each button
 #               acts on the chat, model, project and Private shown now
 #   window-keys  Tab and Shift+Tab stay in the window that is open; fields of code and addresses in Arabic
+#   message-buttons  a press, the focus and a menu of the buttons under a message survive a drawing
 #   chat-list   a press, the focus, a menu and a drag in the list of chats survive a drawing
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
 #               was written during a reply survives its failure, Stop and a restart, unsent
@@ -37,7 +38,9 @@
 #   app-check   an app made in a chat is tried before the turn ends, repaired, and never left worse
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
-#             drawn, an old data folder kept, a newer one refused; only by name
+#             drawn, a sound played and recorded (needs pulseaudio; never this computer's microphone),
+#             the system's programs started without the AppImage's libraries,
+#             an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open two
@@ -131,7 +134,7 @@ which="${1:-all}"
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
     "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points usage-context first-use"
-    "first-run compatible image-endpoint message-bar chat-list window-keys own-tools one-app app-check live-runs code-offline turn-limit projects startup"
+    "first-run compatible image-endpoint message-bar message-buttons chat-list window-keys own-tools one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
 outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
@@ -161,7 +164,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|message-bar|chat-list|window-keys|own-tools|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|usage-context|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|message-bar|message-buttons|chat-list|window-keys|own-tools|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|usage-context|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -209,10 +212,11 @@ fi
 : > "$OUT/summary.txt"
 
 # What this run starts or makes, stopped and removed on the way out.
-driver="" secrets="" watch="" mock="" homes=()
+driver="" secrets="" watch="" mock="" sound="" homes=()
 cleanup() {
     stop_driver
     if [ -n "$mock" ]; then kill "$mock" 2>/dev/null || true; fi
+    if [ -n "$sound" ]; then kill "$sound" 2>/dev/null || true; fi
     stop_secrets
     for dir in "${homes[@]}"; do rm -rf "$dir"; done
 }
@@ -351,6 +355,19 @@ profile() {
     esac
 }
 
+# A sound server of the run's own, whose microphone is what its one speaker plays. The address is given
+# also when it does not start, so that the app never opens the microphone of the person who runs this.
+own_sound() {
+    local dir
+    dir=$(mktemp -d)
+    homes+=("$dir")
+    export PULSE_SERVER="unix:$dir/sound"
+    HOME="$dir" XDG_RUNTIME_DIR="$dir" pulseaudio -n --daemonize=no --exit-idle-time=-1 --use-pid-file=no \
+        -L "module-native-protocol-unix socket=$dir/sound auth-anonymous=1" -L "module-null-sink sink_name=speaker" \
+        -L "module-remap-source source_name=microphone master=speaker.monitor" > "$OUT/sound.log" 2>&1 &
+    sound=$!
+}
+
 # The app draws on the virtual display: X11 even when the session around it is Wayland (else the
 # window opens on the user's desktop), no DMA-BUF renderer (Xvfb has no GPU), and the English
 # interface the journeys read.
@@ -429,6 +446,13 @@ if wants message-bar; then
     start_driver
     python3 "$here/message_bar.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver message-bar
+fi
+if wants message-buttons; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/message_buttons.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver message-buttons
 fi
 if wants chat-list; then
     start_mock
@@ -574,6 +598,9 @@ if [ "$which" = package ]; then
     # which leaves an old folder alone, and a release build ignores it.
     start_mock
     profile mock
+    # The stand-ins of checks.py for two programs of the system.
+    export PATH="$HOME/bin:$PATH"
+    own_sound
     for visit in draw older newer back reset kept-1 kept-2; do
         # The reset starts from a profile with a service set up: the one before was left clean.
         [ "$visit" = reset ] && profile mock

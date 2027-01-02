@@ -111,6 +111,11 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub act_outside_asked: Option<bool>,
+    /// The person saved these instructions in the routine's editor, so an address in them is the
+    /// person's. Only [`save_from_editor`] sets it: what a task given to [`save`] says is not read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>", optional))]
+    pub saved_by_person: bool,
     /// What a run cannot do anything without: it does not start while one of these is not
     /// connected. Chosen by the person or the assistant, never read from the routine's words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -276,6 +281,25 @@ pub(crate) fn load(config_dir: &Path) -> Vec<Task> {
     TASKS_FILE.load(config_dir)
 }
 
+/// Task `id` as the file has it now; `None` once it was deleted.
+pub(crate) fn saved(config_dir: &Path, id: &str) -> Option<Task> {
+    use crate::support::settings_file::{read_json, Storage};
+    let file = TASKS_FILE.path(config_dir);
+    once_read(id, || read_json(&file, Storage::Sealed).ok().flatten())
+}
+
+/// A file that is not there or cannot be read may be being replaced, so it is read again before its
+/// tasks count as gone.
+fn once_read(id: &str, mut read: impl FnMut() -> Option<Vec<Task>>) -> Option<Task> {
+    for wait in [0, 20, 100] {
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        if let Some(tasks) = read() {
+            return tasks.into_iter().find(|t| t.id == id);
+        }
+    }
+    None
+}
+
 fn store(config_dir: &Path, tasks: &[Task]) -> Result<(), ChatError> {
     TASKS_FILE
         .save(config_dir, tasks)
@@ -338,8 +362,18 @@ pub(crate) fn check_watched_folder(
     Ok(())
 }
 
-/// Saves a task, validating it and computing its next run.
-pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatError> {
+/// Saves a task, validating it and computing its next run. Instructions that changed are no longer
+/// the person's.
+pub(crate) fn save(config_dir: &Path, task: Task) -> Result<Vec<Task>, ChatError> {
+    save_as(config_dir, task, false)
+}
+
+/// Saves a task as the person left it in the routine's editor.
+pub(crate) fn save_from_editor(config_dir: &Path, task: Task) -> Result<Vec<Task>, ChatError> {
+    save_as(config_dir, task, true)
+}
+
+fn save_as(config_dir: &Path, mut task: Task, by_person: bool) -> Result<Vec<Task>, ChatError> {
     if !valid_id(&task.id) {
         return Err(ChatError::Invalid("invalid task id".into()));
     }
@@ -376,6 +410,8 @@ pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatE
         return Err(ChatError::Invalid("That time has already passed.".into()));
     }
     let mut tasks = load(config_dir);
+    let same = |t: &Task| t.id == task.id && t.saved_by_person && t.prompt == task.prompt;
+    task.saved_by_person = by_person || tasks.iter().any(same);
     match tasks.iter_mut().find(|t| t.id == task.id) {
         Some(existing) => {
             // The task as it was stays restorable, like the rest of what can act on its own.
@@ -411,7 +447,7 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Task>, ChatError
 /// Marks the due tasks as started and returns them; their next runs are computed from now, so
 /// a task whose times passed while the computer was off runs at most once. A run found later
 /// than [`MISSED_AFTER`] runs only if the task's missed-run policy recovers it.
-pub(in crate::chat::automation) fn take_due(config_dir: &Path, now: DateTime<Utc>) -> Vec<Task> {
+pub(in crate::chat) fn take_due(config_dir: &Path, now: DateTime<Utc>) -> Vec<Task> {
     let mut tasks = load(config_dir);
     let mut due = Vec::new();
     let mut changed = false;

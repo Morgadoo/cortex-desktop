@@ -8,6 +8,7 @@ first does: with "Skip setup" (first_run.py goes through it instead).
 Newer journeys report through `Journey` (one `pass` or `FAIL` line and a screenshot per step) and
 ask the test model (mock_model.py) what it was sent."""
 import atexit
+import contextlib
 import json
 import os
 import pathlib
@@ -373,6 +374,48 @@ def invoke(d, command, args=None):
         command, args or {})
     assert not (isinstance(out, dict) and "error" in out), out
     return out
+
+
+# Tauri fixes `invoke` in place: assigning another one does nothing and says nothing. Each call looks
+# up the page's `fetch` to reach the backend, so that is what is replaced, as a page's script can.
+STAND_IN = """
+const [answers, probe] = arguments, api = window.__TAURI_INTERNALS__, real = window.fetch;
+const calls = [], start = api.convertFileSrc('', 'ipc');
+const mine = (url, options) => {
+  const command = String(url).startsWith(start) ? decodeURIComponent(String(url).slice(start.length)) : '';
+  if (command !== probe && !Object.hasOwn(answers, command)) return real.call(window, url, options);
+  if (command !== probe) calls.push([command, typeof options.body === 'string' ? JSON.parse(options.body) : null]);
+  const { ok = null, error } = command === probe ? { ok: probe } : answers[command];
+  return Promise.resolve(new Response(JSON.stringify(error ?? ok), { headers: { 'Tauri-Response': error === undefined ? 'ok' : 'error', 'Content-Type': 'application/json' } }));
+};
+window.fetch = mine;
+window.standIn = { calls, probe: () => api.invoke(probe), restore: () => { if (window.fetch === mine) window.fetch = real; delete window.standIn; } };
+"""
+
+
+@contextlib.contextmanager
+def answered(d, answers):
+    """Answers the page's calls of the commands in `answers`, `{command: {"ok": value}}` or
+    `{command: {"error": text}}`, in place of the backend. Gives a function that returns the calls
+    so far, as `[command, arguments]`. It fails when the page's calls do not come through here, at
+    the start and each time it is asked, so that "nothing was called" is never said in vain."""
+    probe = "journey_stand_in"
+
+    def calls():
+        d.set_script_timeout(10)
+        took = d.execute_async_script(
+            "const done = arguments[arguments.length - 1];"
+            "window.standIn ? window.standIn.probe().then(done, (e) => done(String(e))) : done('it is gone');")
+        assert took == probe, f"the stand-in for {', '.join(answers)} does not get the page's calls: {took}"
+        return d.execute_script("return window.standIn.calls")
+
+    d.execute_script(STAND_IN, answers, probe)
+    try:
+        calls()
+        yield calls
+        calls()
+    finally:
+        d.execute_script("window.standIn?.restore()")
 
 
 def mock_requests():

@@ -35,7 +35,7 @@ mod versions;
 mod whole;
 
 use answering::Answering;
-use place::{local_files, named, Place};
+use place::{local_files, named, too_much, Place, MAX_FILE, MAX_ITEM, TOO_LARGE, TOO_MUCH};
 pub use report::{Report, Totals};
 use versions::{Counts, State};
 
@@ -46,8 +46,6 @@ const ITEMS: &str = "items";
 const MAGIC: &[u8] = b"CRTXSYNC1";
 const CHECK_TEXT: &[u8] = b"cortex-sync-check";
 const PASSPHRASE: &str = "sync:passphrase";
-/// Larger files are left out (attachments live inside conversations already).
-const MAX_FILE: u64 = 25 * 1024 * 1024;
 
 /// Device settings (not synced).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
@@ -467,6 +465,10 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
             return remote_items;
         }
     };
+    if too_much(&entries) {
+        report.errors.push(TOO_MUCH.into());
+        return remote_items;
+    }
     for entry in entries {
         let e = match entry {
             Ok(e) => e,
@@ -484,8 +486,12 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
             continue;
         }
         let path = e.path();
-        let item = place
-            .read(&item_path(&name))
+        let stored = place.read(&item_path(&name), MAX_ITEM);
+        if (stored.as_ref()).is_err_and(|e| e.kind() == io::ErrorKind::FileTooLarge) {
+            report.errors.push(format!("{name}: {TOO_LARGE}"));
+            continue;
+        }
+        let item = stored
             // An older version could wrap an item with the local key.
             .and_then(crate::chat::at_rest::open_bytes)
             .map_err(|err| StoreError::read(&path, err))
@@ -528,7 +534,7 @@ impl Snapshot {
         let rel = path
             .strip_prefix(root)
             .map_err(|_| io::ErrorKind::InvalidInput)?;
-        let stored = Place::open(root)?.read(&named(rel))?;
+        let stored = Place::open(root)?.read(&named(rel), MAX_FILE)?;
         at_rest::check(path)?;
         // Derive both hashes from one read. open_bytes alone doesn't check
         // which profile owns the cached key.

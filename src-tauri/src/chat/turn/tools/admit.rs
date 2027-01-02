@@ -12,7 +12,7 @@ use cortex_kernel::approval::decide::{
 };
 use cortex_kernel::approval::{Level, RiskLevel};
 use cortex_tools::exposure::outside::{COMPUTER, SEND};
-use cortex_tools::exposure::ApprovalReason;
+use cortex_tools::exposure::{opens_named, ApprovalReason};
 use cortex_tools::progress::waits;
 use futures::future::BoxFuture;
 use serde_json::Value;
@@ -21,8 +21,9 @@ use super::facts::{self, Call};
 use super::{approval_risk, code_auto, pushes, task_commands, ApprovalMode, ChatTool, Outcome};
 use crate::chat::approval::Why;
 use crate::chat::models::decisor::Decisor;
-use crate::chat::scheduled_runs::StepLeftOut;
-use crate::chat::turn::scope::current::{current, Current};
+use crate::chat::scheduled_runs::{StepLeftOut, FILE_NOT_WRITTEN};
+use crate::chat::turn::scope::current::{current, instructions, Current};
+use crate::chat::webpage::BROWSER_VIEW;
 use crate::chat::{agents, grants, sandbox, store};
 use crate::tools::error::ToolError;
 use crate::tools::registry::ApprovalDecision;
@@ -157,7 +158,9 @@ pub(in crate::chat::turn) async fn admit(
                 (Some(_), _) if call.quiet => {
                     return Err(not_asked("the chat has read content from outside"));
                 }
-                (Some(_), Presence::Nobody) if last => return Err(declined_after_reading(call)),
+                (Some(_), Presence::Nobody) if last => {
+                    return Err(declined_after_reading(call, shown.as_ref()))
+                }
                 // A routine's card waits as long as its others, which the registry's does not.
                 (Some(_), presence) if last || presence == Presence::Pausing => {}
                 _ => {
@@ -511,17 +514,18 @@ fn remember(
     // "Always" also answers the agent's "ask first", which the card shows among its reasons.
     let own = task_commands::agent_key(&tool, facts.place);
     let can_keep = !matches!(keep, Keep::Never | Keep::ReadOutside | Keep::Website);
-    if always && asks_first && own != key && can_keep {
-        grant(own);
+    if always && asks_first && own != *key && can_keep {
+        grant(&own);
     }
     match keep {
+        // Asked by its agent alone, a yes keeps no more than that.
+        Keep::Tool if by_agent && own != *key => {}
         Keep::Tool
             if always && facts::is_native_code(call.tool) && facts.place == Place::Isolated =>
         {
             allow_native_code(call.dir, call.chat, &call.tool.name);
         }
-        // Asked by its agent alone, a yes keeps no more than that.
-        Keep::Tool if always && (own == key || !by_agent) => grant(key),
+        Keep::Tool if always => grant(key),
         // Any yes covers the folder's next isolated commands, as the card says, and no other.
         Keep::Commands => grant(task_commands::GRANT),
         // Any yes, as the card says; where the command left an isolation, only "Always allow".
@@ -617,22 +621,64 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         Reason::ReadOutside | Reason::ReadElsewhere | Reason::ReadThenActs => {
             StepLeftOut::AfterReading
         }
-        Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
+        Reason::Raised(Raised::AskMore) => StepLeftOut::Protected,
+        Reason::Raised(Raised::AskFirst) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,
     }
 }
 
 /// What the model is told of a call that the untrusted-content gate asked about and nobody
-/// approved. A run nobody watches says so in its result.
-pub(super) fn declined_after_reading(call: &Call<'_>) -> Outcome {
+/// approved. A run nobody watches says so in its result. The runner adds where the text of a file
+/// can go instead; a move or a delete has none.
+pub(super) fn declined_after_reading(call: &Call<'_>, why: Option<&ApprovalReason>) -> Outcome {
     if !call.mode.unattended() || call.host.waits_for_approval(call.chat) {
         return Outcome::err("tool call not approved");
     }
-    call.host.leaves_out(call.chat, StepLeftOut::AfterReading);
+    let file = why.is_some_and(|why| why.kind == "untrusted_write");
+    if file && matches!(call.tool.tool_name.as_str(), "fs_write" | "fs_edit") {
+        let step = StepLeftOut::FileAfterReading;
+        call.host.leaves_out(call.chat, step);
+        return Outcome::err(FILE_NOT_WRITTEN);
+    }
+    let step = match names_page(call) {
+        true => StepLeftOut::PageNotSaved,
+        false => StepLeftOut::AfterReading,
+    };
+    call.host.leaves_out(call.chat, step);
+    if file {
+        return Outcome::err(
+            "This call was not made: the chat has read content from outside, so moving or deleting \
+             files needs the user's approval, and nobody is watching this run to give it. Leave \
+             the files as they are, and say in your answer which ones you would have moved or \
+             deleted, and where to.",
+        );
+    }
     Outcome::err(
         "This call was not made: the chat has read content from outside, and nobody is watching \
          this run to approve it. Describe what you would have run instead.",
+    )
+}
+
+/// Whether the call opens a page that its routine's instructions name, which the person did not save.
+fn names_page(call: &Call<'_>) -> bool {
+    let tool = match (call.tool.connector_id.as_deref(), &*call.tool.name) {
+        (Some("browser"), _) => call.tool.tool_name.as_str(),
+        (None, BROWSER_VIEW) => "navigate",
+        _ => return false,
+    };
+    let given = instructions(call.host, call.dir, call.chat);
+    given
+        .iter()
+        .any(|(text, own)| !own && opens_named(tool, call.input, text))
+}
+
+/// What the model is told of a tool that the registry asks about, where nobody can answer.
+pub(super) fn set_to_ask(call: &Call<'_>) -> Outcome {
+    call.host.leaves_out(call.chat, StepLeftOut::Protected);
+    Outcome::err(
+        "This call was not made: this tool asks the user first, and nobody is watching this \
+         run to approve it. Describe what you would have done instead.",
     )
 }
 

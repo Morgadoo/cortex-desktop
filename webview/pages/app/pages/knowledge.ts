@@ -116,7 +116,7 @@ export class KnowledgePage {
     this.tab = only;
     const clearAll = this.clearAll;
     clearAll.addEventListener('click', async () => {
-      if (await confirmDialog('Delete all knowledge?', 'The assistant will forget everything it saved about you.', 'Delete all')) {
+      if (await confirmDialog('Delete all knowledge?', 'All memories are deleted. Earlier versions stay in Versions, and your pages stay.', 'Delete all')) {
         this.set(await api.deleteMemory(null));
       }
     });

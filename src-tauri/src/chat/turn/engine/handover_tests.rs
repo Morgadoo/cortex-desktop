@@ -100,6 +100,7 @@ async fn what_lasts_is_not_saved_in_plan_or_in_a_run_that_may_not_change_anythin
                 says("Done."),
             ]);
             let runs = mode.unattended().then(|| routine(&host, false));
+            super::unattended_tests::save_routine(&host, mode == Autonomous);
             let mut asked = request("Note it", mode);
             asked.agent_id = Some("bruno".into());
             run(&host, &asked).await.unwrap();

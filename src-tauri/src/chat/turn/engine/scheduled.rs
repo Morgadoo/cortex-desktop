@@ -416,7 +416,7 @@ async fn run_registered(
     let timed_out = runs.timed_out(&task.id);
     // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
     let problem = tasks::problem_of(messages, answered, timed_out).or(unverified(finish));
-    let problem = tasks::with_left_out(problem, &left_out);
+    let problem = tasks::with_left_out(problem, &left_out, messages);
     // The sites its machine skipped because nobody could approve them (change
     // `agent-computer-ux`): listed in the report, and asked about once, below.
     let skipped = app

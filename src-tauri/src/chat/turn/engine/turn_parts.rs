@@ -56,13 +56,7 @@ pub(super) fn turn_error(
     if let Some(said) = here.and_then(|here| here_error(raw, here)) {
         return said;
     }
-    if raw.contains("ProviderResponseError") {
-        crate::chat::context::answer_error(raw)
-    } else if raw.contains("status ") {
-        crate::chat::context::short_error(raw)
-    } else {
-        crate::chat::context::scrub(raw)
-    }
+    cleaned(&raw)
 }
 
 /// Scheduled work has its own identity, even when it continues a personal chat.
@@ -198,6 +192,30 @@ pub(super) fn take_steering(
         });
     }
     Ok(())
+}
+
+/// The addresses that the person typed in the chat, or saved in its routine's instructions, open as
+/// those the chat has seen. What started a run can add to its text, so the saved instructions count.
+pub(super) fn note_typed(host: &Arc<dyn Host>, chat: &Conversation, config_dir: &std::path::Path) {
+    if store::owner_chat(&chat.id) != chat.id {
+        return;
+    }
+    let said = chat
+        .own_words
+        .iter()
+        .filter_map(|(i, _)| chat.messages.get(*i));
+    let mut texts: Vec<_> = said
+        .map(|m| earlier::typed(&context::message_text(m)))
+        .collect();
+    let given =
+        crate::chat::turn::scope::current::instructions(host.as_ref(), config_dir, &chat.id);
+    texts.extend(
+        given
+            .into_iter()
+            .filter(|(_, own)| *own)
+            .map(|(text, _)| text),
+    );
+    host.registry().record_typed(&chat.id, &texts);
 }
 
 /// A follow-up gets its own snapshot even though the chat retains its first one.
@@ -747,9 +765,14 @@ pub(super) fn turn_agent(
     if let Some((origin, role)) = &request.project_agent {
         conversation.agent_id = Some(origin.agent_id.clone());
         // A delegated task is written in the message: the chat counts for the list it is from.
-        if origin.project_task_id.is_some() {
-            let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
-            let list = crate::chat::project_tasks::stored::find(&store, &origin.project_id);
+        if let Some(id) = &origin.project_task_id {
+            use crate::chat::project_tasks::stored;
+            let artifacts = crate::chat::artifacts::ArtifactStore::local(config_dir);
+            let list = stored::find(&artifacts, &origin.project_id);
+            let tasks = list.as_ref().and_then(|e| stored::head(&artifacts, e).ok());
+            let task = tasks.iter().filter_map(|tasks| tasks.get(id));
+            let chats = task.flat_map(|t| t.from()).map(store::owner_chat);
+            (conversation.tools_read.chats).extend(chats.map(str::to_string));
             (conversation.tools_read.artifacts).extend(list.map(|e| e.id.to_string()));
         }
         Some(role.clone())

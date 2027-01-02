@@ -4,7 +4,6 @@ import { showAdvanced } from '../core/prefs';
 import { arrange, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
-import { keepingCardFocus } from './approval-focus';
 import { turnFor } from './chat-citations';
 import { HistoryWindow, matchTurn, readBack } from './history-window';
 import { settledTurns } from './live-overlap';
@@ -175,14 +174,14 @@ export class ChatHistory {
     const focus = anchor ? turns.findIndex((t) => t.index === anchor.index) : -1;
     const rows = this.history.render(
       turns,
-      (i) => {
+      (i, drawn) => {
         const turn = turns[i]!;
         const previous = turns[i - 1];
         const v = c.versions.find(
           (b) => (turn.role === 'user' && b.kind === 'prompt' && turn.index === b.from) || (turn.role === 'assistant' && b.kind === 'answer' && previous?.role === 'user' && (previous.index === b.from || previous.index + 1 === b.from))
         );
         const branch = v ? versionSwitcher(c.id, v) : null;
-        return editedRow(c.id, turn) ?? (turn.role === 'user' ? renderUserTurn(turn, c.id, branch) : renderAssistantTurn(c, turn, i === last, running, branch));
+        return editedRow(c.id, turn) ?? (turn.role === 'user' ? renderUserTurn(turn, c.id, branch, drawn) : renderAssistantTurn(c, turn, i === last, running, branch, drawn));
       },
       focus < 0 ? last : focus,
       reuse
@@ -204,7 +203,7 @@ export class ChatHistory {
       if (unanswered && (turns[last]?.index ?? 0) < 0) rows.splice(-1, 0, unanswered);
       else if (unanswered) rows.push(unanswered);
       const below = !running && turns[last]?.role === 'assistant' && newestWork(turns[last].parts) && !c.interrupted ? followUpRow(c.id) : null;
-      keepingCardFocus(this.transcript, () => arrange(this.transcript, [...rows, below]), '.turn', 'data-turn');
+      arrange(this.transcript, [...rows, below]);
     }
     this.history.restore(anchor);
     if (anchor) this.history.update();

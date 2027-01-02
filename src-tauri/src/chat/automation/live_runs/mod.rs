@@ -333,7 +333,10 @@ pub(crate) fn live_conversations(config_dir: &Path) -> HashSet<String> {
 
 /// Deletes the temporary conversations a previous session left, except live runs'.
 pub(crate) fn purge_temporary(config_dir: &Path) {
-    crate::chat::store::purge_temporary(config_dir, &live_conversations(config_dir));
+    let temporary = cortex_store::index::temporary(config_dir);
+    if crate::chat::kept_here::remember(config_dir, temporary).is_ok() {
+        crate::chat::store::purge_temporary(config_dir, &live_conversations(config_dir));
+    }
 }
 
 /// Marks runs whose process went away as interrupted, and deletes the folders of runs that ended

@@ -18,7 +18,8 @@ const CHANGED: &str = "the server changed what it says about this tool, or no lo
 #[derive(Clone, Copy)]
 pub(super) struct Sending<'a> {
     pub(super) pin: Option<&'a str>,
-    /// The tool says that it only reads, so a call that may have arrived can be sent again.
+    /// The tool only reads, by the word of a server that the app vouches for, so a call that may
+    /// have arrived can be sent again.
     pub(super) repeatable: bool,
     pub(super) read_only: bool,
 }
@@ -147,7 +148,7 @@ impl ToolRegistry {
             && input.get("format").and_then(Value::as_str) == Some("file");
         let sending = Sending {
             pin: pin.as_deref(),
-            repeatable: tool.is_some_and(|tool| tool.read_only == Some(true)),
+            repeatable: connector.vetted() && tool.is_some_and(|t| t.read_only == Some(true)),
             read_only,
         };
         let result = self
@@ -320,6 +321,9 @@ impl ToolRegistry {
             Gate::Ask(reason) => (true, Some(reason)),
             Gate::Allow => (policy == ToolPolicy::Ask && !auto_approve, None),
         };
+        if needs_approval && context.nobody {
+            return Err(ToolError::ApprovalDenied);
+        }
         if needs_approval {
             match self
                 .request_approval(
@@ -328,6 +332,7 @@ impl ToolRegistry {
                     input,
                     reason.as_ref(),
                     context.conversation,
+                    context.confidential,
                 )
                 .await
             {
@@ -392,6 +397,12 @@ impl ToolRegistry {
         } else {
             gate
         }
+    }
+
+    /// Counts the page that `conversation` opens with a browser of the engine's own, where a call
+    /// of the browser connector would count as a followed link.
+    pub fn count_page(&self, tool_name: &str, input: &Value, context: &CallContext<'_>) {
+        self.untrusted_gate("browser", tool_name, None, false, input, context, true);
     }
 
     /// Why the untrusted-content gate would ask about a call, if it would, without counting it.
@@ -493,19 +504,34 @@ impl ToolRegistry {
         }
     }
 
-    /// `conversation` begins with what `from` holds, a branch of it, so it has read what that one
-    /// had. What the person allowed there was allowed there only.
+    /// Counts what the engine's own tool found for `conversation` in texts that others may have
+    /// written: `from` is [`FOUND_WEB`](crate::exposure::FOUND_WEB) or the other one. `addresses`:
+    /// those that may be opened without a question.
+    pub fn record_found(&self, conversation: &str, from: &str, addresses: Option<&Value>) {
+        let scope = Scope::of(None, Some(conversation));
+        self.record_exposure(crate::exposure::FOUND, from, scope, addresses);
+        self.record_outside(conversation, None);
+    }
+
+    /// Takes `texts` as all that the person typed in `conversation`.
+    pub fn record_typed(&self, conversation: &str, texts: &[String]) {
+        let scope = Scope::of(None, Some(conversation));
+        self.exposure().type_in(scope, texts);
+    }
+
+    /// `conversation` gets what `from` holds: it is a branch of it, or a message or an answer
+    /// between two agents. So it has read what that one had. What the person allowed there was
+    /// allowed there only.
     pub fn continue_exposure(&self, from: &str, conversation: &str) {
-        let before = self.exposure_of(Scope::Conversation(from));
+        let scope = |id| Scope::of(None, Some(id));
+        self.exposure().carry(scope(from), scope(conversation));
+        let before = self.exposure_of(scope(from));
         if before.is_empty() {
             return;
         }
         self.change_exposure(conversation, |exposure| {
-            if before.outside.seen() > 0 {
-                exposure.outside.read(None);
-            }
-            exposure.merge(before);
-            true
+            let read = before.outside.seen() > 0 && exposure.outside.read(None);
+            exposure.merge(before) || read
         });
     }
 
@@ -634,7 +660,7 @@ impl ToolRegistry {
                 .read()
                 .expect("state lock poisoned")
                 .exposed_conversations
-                .get(id)
+                .get(cortex_store::store::owner_chat(id))
                 .cloned()
                 .unwrap_or_default(),
             other => self.exposure().exposure(other),
@@ -648,8 +674,9 @@ impl ToolRegistry {
     }
 
     /// Persists only when `change` says that there is something to keep, which happens a few times
-    /// at most.
+    /// at most. A worker's is kept for its chat, as [`exposure_of`](Self::exposure_of) reads it.
     fn change_exposure(&self, id: &str, change: impl FnOnce(&mut Exposure) -> bool) {
+        let id = cortex_store::store::owner_chat(id);
         let changed = {
             let mut state = self.state.write().expect("state lock poisoned");
             let conversations = &mut state.exposed_conversations;
@@ -701,7 +728,8 @@ impl ToolRegistry {
         pin: Option<&str>,
         reason: Option<&ApprovalReason>,
     ) {
-        if reason.is_some_and(|reason| reason.kind == "hidden_text") {
+        // What the chat read asks each time, so there is nothing to keep.
+        if reason.is_some() {
             return;
         }
         // The server may have changed the tool while the card waited: nobody said yes to that.
@@ -724,6 +752,7 @@ impl ToolRegistry {
         input: &Value,
         reason: Option<&ApprovalReason>,
         conversation: Option<&str>,
+        confidential: bool,
     ) -> ApprovalDecision {
         let gate = self
             .approval_gate
@@ -732,7 +761,14 @@ impl ToolRegistry {
             .clone();
         match gate {
             Some(gate) => {
-                let asked = gate.request(connector_id, tool_name, input, reason, conversation);
+                let asked = gate.request(
+                    connector_id,
+                    tool_name,
+                    input,
+                    reason,
+                    conversation,
+                    confidential,
+                );
                 crate::progress::waits(asked).await
             }
             None => {

@@ -167,6 +167,7 @@ impl TurnSteps<'_> {
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation, config_dir)?;
+        note_typed(host, conversation, config_dir);
         let sent = sent_tools(offered, defer, &conversation.loaded_tools);
         if !summaries.failed && leaves_room(window, system, sent) {
             match compact_if_needed(
@@ -207,7 +208,7 @@ impl TurnSteps<'_> {
             conversation.confidential = true;
         }
         // What the gate left out of this request, said once before the reply.
-        if let Some(left_out) = gate.news() {
+        for left_out in gate.news() {
             note(host, id, conversation, left_out);
         }
         // After confidential content went to a model here, only a model here takes over.
@@ -523,7 +524,7 @@ impl Steps for TurnSteps<'_> {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
                     let e = gave_up(host, id, model_ref, &failed, &e);
-                    warn!("model call failed ({e}); switching to {backup}");
+                    warn!("model call failed: {}; switching to {backup}", cleaned(&e));
                     // The filter was settled for where the backup model was then.
                     let filtered = *filter || !privacy::applies(config_dir, &backup, None);
                     match host.connect_model(&backup).await {
@@ -776,6 +777,14 @@ fn track_loaded_tools(
                 }
             }
         }
+    }
+    // The refusal of a file names the canvas, which a lean request leaves to be looked for.
+    let canvas = builtins::CANVAS.to_string();
+    if outcome.is_error
+        && outcome.text.ends_with(super::runner::IN_A_DOCUMENT)
+        && !conversation.loaded_tools.contains(&canvas)
+    {
+        conversation.loaded_tools.push(canvas);
     }
     if call.function.name.as_str() == handlers::UNLOAD_TOOLS && !outcome.is_error {
         // Unloaded tools leave the next request; find_tools brings them back.

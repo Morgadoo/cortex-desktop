@@ -1,8 +1,11 @@
 # Releasing Cortex
 
-Releases are GitHub releases of this repository. A tag push builds the app for macOS, Windows and
-Linux, signs the update packages, and publishes them with the manifest the app's updater reads.
-Installed copies find the new version on their own.
+Releases are GitHub releases of this repository. A tag push builds the app for Linux, signs the
+update packages, and publishes them with the manifest the app's updater reads. Installed copies find
+the new version on their own, except the Flatpak.
+
+macOS and Windows are built and published too only when the repository variable
+`RELEASE_ALL_PLATFORMS` is `true` (**Settings → Secrets and variables → Actions → Variables**).
 
 ## Channels
 
@@ -36,16 +39,21 @@ copies can no longer take updates.
    npx tauri signer generate -w ~/.tauri/cortex.key
    ```
 
-2. In the repository's **Settings → Secrets and variables → Actions**, add:
+2. In the repository's **Settings → Environments**, make the environment `release` with yourself as a
+   required reviewer and only tags `v*` allowed, and add to it:
    - the secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of `~/.tauri/cortex.key`;
-   - the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password;
-   - the variable `UPDATER_PUBKEY`: the contents of `~/.tauri/cortex.key.pub`.
+   - the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password.
+
+   Not as secrets of the repository, which every workflow can read. In **Secrets and variables →
+   Actions → Variables**, add `UPDATER_PUBKEY`: the contents of `~/.tauri/cortex.key.pub`.
 
 3. Put the same public key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, so builds
    made outside the release workflow trust your releases too. (Release builds get it from
    `UPDATER_PUBKEY` either way.)
 
-The release workflow stops at its first step, with a message, until the key and secrets exist.
+The release workflow stops at its first job, with a message, until the variable and an environment
+that waits for a reviewer exist. It cannot see there whether the key is in it: without the key it stops
+after the approval, with nothing published.
 
 ## Making a release
 
@@ -69,17 +77,27 @@ release whose version did not change is one no installed copy would take.
 
 `.github/workflows/release.yml` then:
 
-1. checks the version and opens a **draft** release with notes generated from the merged pull
-   requests;
-2. builds macOS (Apple silicon and Intel), Windows and Linux, and uploads the installers, the
-   signed update packages and `latest.json` to the draft, and builds the Flatpak
-   (`.github/workflows/flatpak.yml`);
-3. publishes it, as GitHub's latest release when it is stable, as a pre-release when the version
-   has a pre-release part (`-beta.1`, `-rc.1`);
-4. attaches `Cortex.flatpak` to it, and copies its `latest.json` to `preview.json` on the
-   `updater` release.
+1. checks the version and the setup;
+2. builds Linux, and macOS (Apple silicon and Intel) and Windows if asked, and the Flatpak
+   (`.github/workflows/flatpak.yml`), with no key and no right to write to the repository;
+3. **waits for your approval**, once: in the run, **Review deployments → `release` → Approve and
+   deploy**. Then the job `sign`, which compiles nothing, signs the packages for this version, writes
+   `latest.json` with `scripts/release-manifest.mjs`, and stops if a signature in it does not name this
+   version, which every installed copy would refuse (`scripts/check-update-signatures.mjs`);
+4. publishes everything as one release, with notes generated from the merged pull requests: GitHub's
+   latest when it is stable, a pre-release when the version has a pre-release part (`-beta.1`, `-rc.1`);
+5. copies its `latest.json` to `preview.json` on the `updater` release.
 
-Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
+Nothing reaches users until step 4, and a build that fails or is not approved leaves no release.
+
+The signing in a job of its own has not run on GitHub yet. On macOS the workflow also makes the update's
+archive (`.app.tar.gz`) itself, and nobody has tried an update from it: prove one before you publish macOS.
+
+A release uses no saved Rust build, and checks what the build would otherwise download unchecked:
+`scripts/fetch-sherpa-libs.sh` pins the speech libraries, and `scripts/fetch-appimage-tools.sh` the
+programs that make the AppImage. Each stops when `Cargo.lock` or `package-lock.json` has another version
+than the one it pins. The candidates of `smoke.yml` are built the same way. `scripts/test_workflows.py`
+checks that, and that every action is named by its full commit.
 
 The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
 "Release dependencies" workflow also runs, on the same runner image, before compiling the speech
@@ -93,8 +111,8 @@ and one from a newer version refused. It writes `OUT/result.md` with the file, i
 commit, how it was built (`CORTEX_SMOKE_BUILT`) and every step, and it installs nothing. It needs
 what the user journeys need.
 
-A local AppImage is linked against this computer's (or the container's) glibc, newer than the oldest
-system supported, so it proves the procedure only. CI builds a candidate on the release's own Linux
+The program of a local AppImage is linked against this computer's glibc, which may be newer than the
+oldest system supported, so it proves the procedure only. CI builds a candidate on the release's own Linux
 runner, with the same scripts, and publishes nothing (it has no update signature):
 
 ```sh
@@ -103,19 +121,22 @@ gh run download <run> -n installers-linux -D /tmp/candidate   # the AppImage, we
 CORTEX_SMOKE_DRIVER=/tmp/candidate/webdriver.tar.gz CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="CI run <run>" e2e/package-smoke/run.sh /tmp/candidate/cortex_*.AppImage /tmp/proof-appimage
 ```
 
-The driver matters: the package brings the WebKit of Ubuntu 22.04, and a `WebKitWebDriver` of another
+The driver matters: the package brings the WebKit of Debian 13, and a `WebKitWebDriver` of another
 version starts the app but never sees its page, so every step says that the app did not start.
 
 The file to hand over comes from the release workflow. To build one here, for the procedure:
 
 ```sh
+scripts/fetch-sherpa-libs.sh && export SHERPA_ONNX_ARCHIVE_DIR="$PWD/src-tauri/target/prebuilt"
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
-scripts/build-package-relay.sh src-tauri/cortex-package-relay
-APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json --config src-tauri/tauri.relay.conf.json
+node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
+npx tauri build --no-bundle --target x86_64-unknown-linux-gnu --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+# In a Debian 13 container; CONTAINER=podman uses that in place of Docker.
+scripts/bundle-appimage.sh --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
 # CORTEX_SMOKE_MODEL adds the no-model and local-answer steps, with the network cut off: the small
 # GGUF .github/workflows/smoke.yml pins.
-CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
+CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
 ```
 
 For a Flatpak, `PACKAGE` is the `.flatpak` from CI, installed in an installation made for the proof
@@ -184,8 +205,9 @@ another keychain.
 - **Windows installers.** A stable release has an NSIS installer (`setup.exe`, the one the
   updater uses) and an MSI. A pre-release has only the NSIS installer, since an MSI's version
   cannot carry a pre-release part such as `-beta.2`.
-- **A failed build.** A re-run builds the same commit with the same workflow, so after a fix,
-  delete the draft release and tag the next version (`0.6.0-beta.3`).
+- **A failed build.** A re-run builds the same commit with the same workflow, so after a fix, tag the
+  next version (`0.6.0-beta.3`). If only the last job failed after it made the release, delete that
+  release, not its tag, and re-run the job: it refuses to add to a release that exists.
 - **`llama-server` in the packages (R5.12).** Every package carries the pinned `llama-server`
   of llama.cpp (decision B6), so a fresh install runs Privado's built-in models with no
   download. Before `tauri build`, the workflow runs
@@ -210,10 +232,11 @@ another keychain.
   cannot be fetched, or give a list far too short, the job takes the one of the last release that
   has it and leaves a warning in the run; with neither, the release stops. A package built without
   the list works, and the page says that there is no list to compare with.
-- **The helper of the package store (V1.9).** The Linux packages carry `cortex-package-relay`, 1.4 MB,
-  through which isolated commands will reach the store. `scripts/build-package-relay.sh` builds it
-  and stops when it is not static; `src-tauri/tauri.relay.conf.json` puts it in the packages. The
-  store is off in release builds, so nothing starts the helper yet.
+- **The helper of the package store (V1.9).** The packages do not carry `cortex-package-relay`, through
+  which isolated commands will reach the store: the store is off in release builds, so nothing would
+  start it. It comes back with task 4.8 of `openspec/changes/trusted-packages/`. Until then the workflow
+  "Release dependencies" keeps building it with `scripts/build-package-relay.sh`, which stops when it is
+  not static, and `src-tauri/tauri.relay.conf.json` is kept to put it in the packages.
 - **Dictation (R7.14).** The release overlay also enables `local-models` for whisper.cpp.
   Building it requires CMake and a C++ compiler. The Cargo configuration uses the
   binding crate's bundled declarations so that libclang is optional.
@@ -243,12 +266,78 @@ another keychain.
 - **Testing an update.** Run a build with `CORTEX_UPDATE_MANIFEST_URL` set to any manifest to
   see what it would offer.
 
+## The WebKit of the AppImage
+
+The `.deb` and the `.rpm` use the system's WebKit, and the Flatpak that of the GNOME runtime. The AppImage
+brings its own, from the system it is bundled on. The program is compiled on Ubuntu 22.04, whose WebKit has
+had no security fixes since January 2026, so `scripts/bundle-appimage.sh` bundles it in a Debian 13
+container, with the packages that Debian has on that day. It stops when it cannot read Debian's security
+updates, or when the WebKit in the AppImage is not the one Debian gave. That WebKit changes only with a
+release of Cortex: a serious advisory for `webkit2gtk` in Debian asks for a new one.
+
+- **The oldest system** is one with glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40. On an older one the
+  AppImage says so and closes (`scripts/appimage-old-system.sh`).
+- **Updates.** The manifest names the AppImage `linux-x86_64-appimage-glibc2.39`. The AppImages from before
+  v1 look for another name, so they are offered nothing, on any system, and v1 is downloaded by hand. When a
+  newer glibc is needed, change the name again, in `updater.rs` and `release-manifest.mjs`.
+- **Sound.** WebKit plays and records through GStreamer, whose plugins Tauri leaves out: without them a
+  sound closes the page and no microphone opens. `src-tauri/tauri.appimage.conf.json` names the ones that
+  Cortex needs, all under the LGPL: WAV, MP3, Ogg (Opus, Vorbis, Theora) and FLAC, and PulseAudio, which
+  PipeWire also answers. PulseAudio's library brings LAME, without which there is no sound and no microphone:
+  Debian lists one of its files as "GPL-1+", which allows Cortex's GPL-3.0. H.264, AAC, VP8 and VP9 are not
+  there, so the app converts such a video with the system's `ffmpeg`. The system voice needs the system's
+  Flite. The step `package` of the proof above plays and records a sound.
+- **The system's programs.** Cortex starts the system's git, Python, `ffmpeg` and browser, which stop when they
+  are given the image's libraries. So the AppImage sets no `LD_LIBRARY_PATH`: each of its files finds the
+  libraries by its own path, which `scripts/bundle-appimage.sh` writes and checks. GTK's and GStreamer's
+  variables stay, as WebKit needs them, except for what opens a file or a link (`scripts/appimage-xdg-open.sh`).
+- **NVIDIA.** Not tried. For a blank or closing window, Tauri's documentation gives
+  `__NV_DISABLE_EXPLICIT_SYNC=1` for Wayland first, then `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
+## The licences of the libraries
+
+Each Linux package carries `third-party-licences.txt`, which `scripts/third-party-licences.mjs` makes before
+the build: every Rust and npm library in it, with its version, licence and text. It is in
+`/usr/share/doc/cortex/` in the `.deb` and the AppImage, in `/usr/share/licenses/cortex/` in the `.rpm`, and
+in `/app/share/licenses/io.github.morgadoo.cortex-desktop/` in the Flatpak.
+
+A library with no licence text stops the script, in the pull request first (CI's webview job). Look for the
+text in the library's own repository, put it in `scripts/licences/`, and write the exception with its reason
+in `scripts/licences/list.json`. That file also names what no lock file does: what `sherpa-onnx` and
+`llama.cpp` contain, and the Rust standard library of the app and of `js-runtime.wasm`. The script stops when
+one of these changes version: see what the new one contains, and update the file.
+
+`js-runtime.wasm` also holds what Rust links for its target: `wasi-libc`, `compiler_builtins`, `wasip2` and
+`wit-bindgen`. With another Rust, build it with `-Clink-arg=-Map=<file>`, which changes none of its bytes, and
+compare that list with the map. The commit of `wasi-libc` is in the `VERSION` of the wasi-sdk that Rust's own
+build names (`src/ci/docker/host-x86_64/dist-various-2/Dockerfile`).
+
+The app's own program holds C code that its crates bring. Some notices stand only at the top of those files: the
+list has them for `ring`, `aws-lc-sys`, `esaxx-rs` and `whisper-rs-sys`, and names SQLite and the Vulkan headers
+(`scripts/linux-release-deps.sh`). The script does not stop when one of these changes version, unless its
+licence changes too: look at its files again when you update it.
+
+`THIRD-PARTY-NOTICES.md` says where the source of each MPL-2.0 library is, by its exact version. No check
+compares it with the lock file: change the address when you update one.
+
+`llama-server` holds a web page, which Cortex does not serve, and the list names the npm packages in it. With
+another llama.cpp, build `ui/apps/chat` at that tag as its `ui-build.yml` does, compare the result with the
+page in `libllama-server-impl.so`, and take the packages from the modules the bundler puts in each file. Its
+lock file names more than the page has. The styles and what a package carries inside it need a look of their own.
+
+The AppImage also brings libraries of Debian. `scripts/appimage-licences.sh` puts in it the copyright file of
+every Debian package that a file of it comes from, in `usr/share/doc/<package>/`, and the licence texts that
+these point to, in `usr/share/common-licenses/`. It asks Debian's own database who owns each file, and stops
+the build when a file has no owner or a package has no copyright file.
+
 ## Dependency advisories we cannot fix yet
 
-Check this list before a release, and remove a row once its alert closes.
+Check this list before a release, and remove a row once its alert closes. The workflow "Dependencies"
+compares the locked versions with the published advisories every Monday, and fails on one that is not
+here. Its own list is `src-tauri/.cargo/audit.toml`: change both together.
 
 | Advisory | Package | Status | Revisit when |
 | --- | --- | --- | --- |
 | [GHSA-wrw7-89jp-8q8g](https://github.com/advisories/GHSA-wrw7-89jp-8q8g) | `glib` 0.18 (fixed in 0.20) | Comes with Tauri's GTK 3 bindings, which require 0.18. Neither Cortex nor those dependencies use the affected iterator. | Tauri moves to bindings that use `glib` 0.20 or later. |
-| [GHSA-9hj8-73fh-9963](https://github.com/advisories/GHSA-9hj8-73fh-9963), [GHSA-hjqx-j4rw-g7xv](https://github.com/advisories/GHSA-hjqx-j4rw-g7xv), [GHSA-8hxf-qr8p-62x4](https://github.com/advisories/GHSA-8hxf-qr8p-62x4), [GHSA-q7v9-x93c-xqv3](https://github.com/advisories/GHSA-q7v9-x93c-xqv3), [GHSA-m665-v7pm-7grj](https://github.com/advisories/GHSA-m665-v7pm-7grj) | `zip` 8.6 (fixed in 9.0.5) | `docx-rs` 0.4.22 requires `zip` 8 and Cortex uses it only to write Word files. Cortex reads archives with its own `zip` 9.9. | A `docx-rs` release accepts `zip` 9.0.5 or later. Do not call `docx_rs::read_docx` before then (`scripts/dependency-advisories.test.mjs` checks this). |
-| [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html) | `zbus` 4.4 (fixed in 5.19.2) | Only named in `Cargo.lock`, by an optional part of `keyring` that Cortex does not turn on: `cargo tree --target all --all-features -i zbus@4.4.0` finds nothing. What Cortex builds uses 5.19.2. | `keyring` drops it, or Cortex turns on one of its `async-secret-service` features. |
+| [GHSA-9hj8-73fh-9963](https://github.com/advisories/GHSA-9hj8-73fh-9963), [GHSA-hjqx-j4rw-g7xv](https://github.com/advisories/GHSA-hjqx-j4rw-g7xv), [GHSA-8hxf-qr8p-62x4](https://github.com/advisories/GHSA-8hxf-qr8p-62x4), [GHSA-q7v9-x93c-xqv3](https://github.com/advisories/GHSA-q7v9-x93c-xqv3), [GHSA-m665-v7pm-7grj](https://github.com/advisories/GHSA-m665-v7pm-7grj), [RUSTSEC-2026-0367](https://rustsec.org/advisories/RUSTSEC-2026-0367.html), [RUSTSEC-2026-0368](https://rustsec.org/advisories/RUSTSEC-2026-0368.html), [RUSTSEC-2026-0369](https://rustsec.org/advisories/RUSTSEC-2026-0369.html) | `zip` 8.6 (fixed in 9.0.5) | `docx-rs` 0.4.22 requires `zip` 8 and Cortex uses it only to write Word files. Cortex reads archives with its own `zip` 9.9. | A `docx-rs` release accepts `zip` 9.0.5 or later. Do not call `docx_rs::read_docx` before then (`scripts/dependency-advisories.test.mjs` checks this). |
+| [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html), [RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741.html) | `zbus` 4.4 and its `zvariant` 4.2 (fixed in 5.19.2 and 5.15.2) | Only named in `Cargo.lock`, by an optional part of `keyring` that Cortex does not turn on: `cargo tree --target all --all-features -i zbus@4.4.0` finds nothing. What Cortex builds uses 5.19.2. | `keyring` drops it, or Cortex turns on one of its `async-secret-service` features. |

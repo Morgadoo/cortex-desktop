@@ -5,35 +5,43 @@ use std::collections::HashSet;
 use chrono::Utc;
 use cortex_packages::answer::Announced;
 use cortex_packages::files::FileKey;
-use cortex_packages::lockfile::Committed;
 use cortex_packages::ranges::Ask;
 use cortex_packages::request::AskedFile;
 use cortex_packages::rules::{outside, Bytes, Decision, NEW};
-use cortex_packages::Version;
+use cortex_packages::{Ecosystem, Version};
 
 use super::super::question::{Question, Why};
 use super::needed::LeftOut;
-use super::visit::{MOST_NAMED, MOST_SAID};
+use super::visit::{Had, MOST_NAMED, MOST_SAID};
 use super::{Known, No, Source, Store};
 
 /// The answer as a tool is shown it, what to say of what is not in it, the versions that only a
 /// person can allow, and what those that are in it ask for.
 type Shown = (Vec<u8>, Vec<String>, Option<LeftOut>, HashSet<Ask>);
 
+/// What the store keeps `file` under, or its separate metadata.
+pub(super) fn key(
+    (ecosystem, name): (Ecosystem, &str),
+    file: &Announced,
+    only_metadata: bool,
+) -> FileKey {
+    FileKey::of(&AskedFile {
+        ecosystem,
+        name: name.to_owned(),
+        version: file.version.clone(),
+        file: file.file.clone(),
+        only_metadata,
+    })
+}
+
 impl Store {
     /// What a tool of `project`, which already had `had`, is shown.
-    pub(super) fn shown(&self, known: &Known, had: &Committed, project: &str) -> Result<Shown, No> {
+    pub(super) fn shown(&self, known: &Known, had: &Had, project: &str) -> Result<Shown, No> {
         let (ecosystem, name) = (known.ecosystem, known.name.as_str());
         let mut answer = self.read(known)?;
         let is_here = |file: &Announced, only_metadata| {
             !matches!(known.from, Source::Stored(_))
-                || self.files.has(&FileKey::of(&AskedFile {
-                    ecosystem,
-                    name: name.to_owned(),
-                    version: file.version.clone(),
-                    file: file.file.clone(),
-                    only_metadata,
-                }))
+                || (self.files).has(&key((ecosystem, name), file, only_metadata))
         };
         answer.only_metadata_of(|file| is_here(file, true));
         let (mut left_out, mut named) = (Vec::new(), Vec::new());

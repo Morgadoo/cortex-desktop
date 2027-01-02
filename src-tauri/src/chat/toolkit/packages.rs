@@ -49,6 +49,10 @@ mod socket {
             match *self {}
         }
 
+        pub(crate) fn is_on(&self) -> bool {
+            match *self {}
+        }
+
         pub(crate) fn folder(&self) -> &Path {
             match *self {}
         }

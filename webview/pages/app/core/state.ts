@@ -535,7 +535,8 @@ export function playChime() {
       osc.start(t);
       osc.stop(t + 0.4);
     });
-    setTimeout(() => void ctx.close(), 1000);
+    // The notes last half a second, but the device can take longer than a second to start.
+    setTimeout(() => void ctx.close(), 6000);
   } catch {
     // No audio output: the notification is enough.
   }

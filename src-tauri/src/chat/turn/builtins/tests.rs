@@ -32,13 +32,20 @@ async fn a_routine_made_by_a_model_does_nothing_by_itself() {
     let dir = tempfile::tempdir().unwrap();
     for tool in definitions(&Default::default(), dir.path()) {
         let schema = tool.parameters.to_string().to_lowercase();
-        for field in ["act_outside", "actoutside", "allow_changes", "allowchanges"] {
+        for field in [
+            "act_outside",
+            "actoutside",
+            "allow_changes",
+            "allowchanges",
+            "byperson",
+            "by_person",
+        ] {
             assert!(!schema.contains(field), "{} has {field}", tool.name);
         }
     }
     let asked = json!({
         "title": "News", "prompt": "Send the news to ana@example.com", "frequency": "daily",
-        "time": "09:00", "actOutside": true, "act_outside": true, "allowChanges": true,
+        "time": "09:00", "savedByPerson": true, "saved_by_person": true, "actOutside": true, "act_outside": true, "allowChanges": true,
         "allow_changes": true,
     });
     let out = run(dir.path(), SCHEDULE_TASK, &asked).await;
@@ -46,6 +53,7 @@ async fn a_routine_made_by_a_model_does_nothing_by_itself() {
     let routines = crate::chat::tasks::load(dir.path());
     assert_eq!(routines.len(), 1);
     assert!(!routines[0].allow_changes && routines[0].act_outside.is_none());
+    assert!(!routines[0].saved_by_person);
 }
 
 #[tokio::test]
@@ -601,7 +609,7 @@ async fn project_rules_follow_the_picker_and_active_log() {
     rules::convert(dir, "trip", &id, Some(rule)).unwrap();
     assert!(rules::convert(dir, "trip", &id, Some(rule)).is_err());
     std::fs::write(path.join("Bay.md"), "---\ntype: Place\n---").unwrap();
-    let expected = rules::check(dir.into(), "trip".into(), vec![])
+    let expected = rules::check(dir.into(), "trip".into(), vec![], false)
         .await
         .unwrap();
     assert_eq!(expected.len(), 1);
@@ -620,13 +628,13 @@ async fn project_rules_follow_the_picker_and_active_log() {
     notes::attach(dir, "trip", Some(next.clone())).unwrap();
     assert!(state.glossary("trip", "Dock").is_empty());
     assert_eq!(state.glossary("trip", "Beacon").len(), 1);
-    assert!(rules::check(dir.into(), "trip".into(), vec![])
+    assert!(rules::check(dir.into(), "trip".into(), vec![], false)
         .await
         .unwrap()
         .is_empty());
     let draft = rules::convert(dir, "trip", &id, Some(rule)).unwrap();
     std::fs::write(next.join("Hill.md"), "---\ntype: Place\n---").unwrap();
-    let rows = rules::check(dir.into(), "trip".into(), vec![])
+    let rows = rules::check(dir.into(), "trip".into(), vec![], false)
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);

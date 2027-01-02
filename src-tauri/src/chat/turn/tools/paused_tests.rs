@@ -322,9 +322,10 @@ async fn a_yes_after_the_connection_was_turned_off_keeps_nothing() {
             .set_tool_policy("mcp-notes", "add_note", policy);
     };
     let add = tool("mcp-notes", "add_note");
-    for (turn, why) in [
-        (connection, "This connection is off."),
-        (one_tool, "tool disabled"),
+    // A tool that the person set to "Ask" asks each time, so its yes is never kept.
+    for (turn, why, keeps) in [
+        (connection, "This connection is off.", 1),
+        (one_tool, "tool disabled", 0),
     ] {
         let host = TestHost::new();
         let notes = FakeConnector::new("mcp-notes")
@@ -346,7 +347,7 @@ async fn a_yes_after_the_connection_was_turned_off_keeps_nothing() {
         let out = call_in(&host, &add, json!({}), ApprovalMode::Ask).await;
         assert!(!out.is_error, "{}", out.text);
         assert_eq!(host.approvals.lock().unwrap().len(), 2, "{why}");
-        assert_eq!(crate::chat::grants::list(host.dir.path()).len(), 1);
+        assert_eq!(crate::chat::grants::list(host.dir.path()).len(), keeps);
     }
 }
 
@@ -380,4 +381,55 @@ async fn a_yes_after_an_api_server_was_turned_off_keeps_nothing() {
     );
     assert!(out.text.contains("do not retry it"), "{}", out.text);
     assert!(crate::chat::grants::list(host.dir.path()).is_empty());
+}
+
+/// A routine that is deleted while it runs changes nothing more, nor do its helpers. A one-time
+/// routine is over as it starts, and keeps its "Allow changes" to the end.
+#[tokio::test]
+async fn a_deleted_routine_changes_nothing_more() {
+    use crate::chat::{store, tasks};
+    let write = tool("filesystem", "fs_write");
+    for helper in [false, true] {
+        let host = TestHost::new();
+        let dir = host.dir.path();
+        open_folder(&host, "c1");
+        let once: tasks::Task = serde_json::from_value(json!({
+            "id": "t1", "title": "Brief", "prompt": "x", "allowChanges": true,
+            "frequency": { "kind": "once", "date": "2099-01-01", "time": "08:00" },
+            "createdAt": "2026-12-23T08:00:00Z",
+        }))
+        .unwrap();
+        let at = tasks::save(dir, once).unwrap()[0].next_run.unwrap();
+        assert_eq!(tasks::take_due(dir, at).len(), 1);
+        let over = tasks::load(dir).remove(0);
+        assert!(!over.enabled && over.next_run.is_none());
+        let mut chat = store::load_conversation(dir, "c1").unwrap();
+        chat.task_id = Some("t1".into());
+        store::save_conversation(dir, &chat).unwrap();
+        scheduled(&host, false);
+        let id = if helper {
+            store::worker_id("c1")
+        } else {
+            "c1".to_string()
+        };
+        let file = json!({ "path": "notes.md", "content": "x" });
+        let scope = SessionScope::global();
+        let writes = || {
+            execute_with(
+                &host,
+                std::sync::Arc::new(Decisor::new()),
+                &write,
+                file.clone(),
+                ApprovalMode::Autonomous,
+                &id,
+                &scope,
+                &crate::chat::computer::Target::Host,
+            )
+        };
+        let out = writes().await;
+        assert!(!out.text.contains("not made"), "{}", out.text);
+        tasks::delete(dir, "t1").unwrap();
+        let out = writes().await;
+        assert!(out.text.contains("may not make changes"), "{}", out.text);
+    }
 }

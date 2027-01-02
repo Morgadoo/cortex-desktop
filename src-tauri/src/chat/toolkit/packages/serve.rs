@@ -16,7 +16,6 @@ use cortex_packages::answer::{required, Announced, Answer, BadAnswer, LARGEST};
 use cortex_packages::checksum::Checksum;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::list::List;
-use cortex_packages::lockfile::Committed;
 use cortex_packages::request::{crates_config, Asked, AskedFile, Fetch, Refused};
 use cortex_packages::rules::{self, malicious, outside, refusal, Bytes, Decision, WAIT};
 use cortex_packages::Ecosystem;
@@ -30,11 +29,12 @@ use super::choice::{choose, Facts, Source, AWAY, LATELY};
 use super::names::Names;
 use super::question::{Question, Why};
 
+mod card;
 mod needed;
 mod shown;
 mod visit;
 pub(super) use visit::Visit;
-use visit::MISSING;
+use visit::{Had, MISSING};
 
 /// What is read or sent at a time.
 const BLOCK: usize = 1 << 18;
@@ -446,7 +446,8 @@ impl Store {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
         let (only_metadata, project) = (asked.only_metadata, visit.project.clone());
         let kept = self.apart(visit, move |is_left| {
-            let kept = store.files.open(&key, &checksum, Utc::now(), is_left)?;
+            let is_over = || is_left.load(Ordering::Relaxed);
+            let kept = store.files.open(&key, &checksum, Utc::now(), &is_over)?;
             let mut wanted = HashSet::new();
             if let (true, Kept::Whole { file, .. }) = (only_metadata, &kept) {
                 let (mut file, mut text) = (file, Vec::new());
@@ -534,18 +535,18 @@ impl Store {
     }
 
     /// The rules of design D7 for a file whose package was `first` published then, in a project
-    /// that already had `had`.
+    /// that already had `had`, which a person's yes counts as.
     fn decided(
         &self,
         (ecosystem, name): (Ecosystem, &str),
         (file, first): (&Announced, Option<DateTime<Utc>>),
-        had: &Committed,
+        had: &Had,
         bytes: Bytes,
     ) -> Decision {
         rules::decide(&rules::Facts {
             reports: malicious(&self.list, ecosystem, name, &file.version),
             bytes,
-            is_locked: had.has(ecosystem, name, &file.version, &file.checksum),
+            is_locked: had.has((ecosystem, name), file),
             first_published: first,
             published: file.published,
             now: Utc::now(),
@@ -569,7 +570,7 @@ impl Store {
         let own = ecosystem.normal(name).unwrap_or_else(|| name.to_owned());
         let own = (ecosystem, own);
         let is_brought = self.names_of(&visit.project, |names| names.is_brought(&own));
-        if is_brought || had.names(ecosystem, name) {
+        if is_brought || had.committed.names(ecosystem, name) {
             return Ok(None);
         }
         let place = visit.unsure.acquire().await;

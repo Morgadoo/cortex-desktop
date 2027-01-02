@@ -1,0 +1,10 @@
+# What the weekly check of dependencies (.github/workflows/dependencies.yml) leaves out. Each one is in
+# the table "Dependency advisories we cannot fix yet" of docs/releasing.md, with why and until when.
+[advisories]
+ignore = [
+  # zip 8, from docx-rs, which only writes.
+  "RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429",
+  "RUSTSEC-2026-0545", "RUSTSEC-2026-0546", "RUSTSEC-2026-0547", "RUSTSEC-2026-0548",
+  # zbus 4 and zvariant 4, which nothing builds.
+  "RUSTSEC-2026-0724", "RUSTSEC-2026-0740", "RUSTSEC-2026-0741",
+]

@@ -43,6 +43,12 @@
 
 ### Fixed
 
+- When the answer to a call is lost, Cortex no longer makes the call again for a server you added by hand, even if that server says the tool only reads. The step fails, and the assistant is told that it may have taken effect and to check first.
+- Sync has limits: 25 MB for each file, as before, and now 4 GB for everything in the sync folder. When something there is larger, nothing is changed or deleted, and Settings says why.
+- The local API checks the key before it reads a request, and says when a request is too large.
+- Cortex's own log says what kind of error a model service gave, with the service's short message, and no longer the whole answer, which could repeat what you wrote. For a hook it says which one and how it ended, and not what it printed.
+- "Export all data" leaves out your shared links with their pages, the sign-ins in your agents’ browsers, and the history of the message box. Whoever had the export could use the first two. Settings says what the export holds and what it leaves out.
+- The icon beside a link in a reply, and the preview when the pointer rests on it, are fetched only for what the reply really used, such as its search results and the pages it read. Any other link shows a letter and its address, and nothing is contacted. Addresses of your computer and your network are refused, and nothing is fetched through a proxy of the system. Sources no longer lists links that the model only wrote, also in chats you already have.
 - In Automatic, the reviewer model that you chose also reads what you wrote earlier in the chat, so a condition such as “ask me before you delete anything” still counts later and after Continue. Only your own words count. Settings say what it reads.
 - When you stop a reply, or Cortex closes in the middle of one, each step says what is known: finished, not started, or perhaps done in part. The assistant is told the same, so it keeps what was finished and checks before it does the rest again.
 - What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
@@ -69,6 +75,7 @@
 - A list, chat or skill that was damaged on one computer no longer replaces the good one on your others when they sync. Cortex takes the good copy and sets the damaged file aside. If there is no good copy, it leaves the file as it is and says in Settings which one is damaged. The rest syncs.
 - With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
 - With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
+- The messages that the message box offers again (Up and Ctrl+R) are now encrypted with your chats when encryption is on. They leave with the last chat that has them when it is deleted for good, and “Delete all chats…” clears them. Confidential chats no longer add to them. What was there is moved the first time you open this version.
 - When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
 - A button on a message acts on the message you see. If the chat changed on another device or in another window, Cortex does nothing, says so and shows the chat again. Before, it could delete or edit another message.
 - Deleting a message after you pressed Continue now removes the question and the whole reply. Before, half of the reply stayed in the chat. A reply that failed also leaves the screen when you delete it. A box in the first half can now be ticked too.
@@ -131,6 +138,8 @@
 - What you say in a confidential chat, or with Private on, becomes text only on this computer: dictation, voice chat, and audio or video you attach. If there is no speech model here, Cortex says why, keeps your recording with the message and offers the download. Dictation used to send it to the voice service in a confidential chat.
 - What a mini app asks to send follows the class of the app and of its chat. For an ordinary app, the request on Telegram says what it is about, and the activity log shows what was sent; for a confidential one, both leave it out. Before, every app's request counted as confidential, while another line of the log kept the words of confidential ones too.
 - A memory or a knowledge page can be confidential, and then only a model on this computer reads it. A new one takes the classification you chose for new artifacts and follows the chat it came from, also after you delete that chat. You see it and change it in Library and in the project, and a chat that looks one up says so and stays on this computer. Memories and pages you already have stay as they are, unless the chat they came from is known and confidential; for pages from before this version it is not known. On a device that still has an older Cortex you no longer see a confidential memory or page there; it is not lost, and it is back once that device has this version. With sync, a new mark counts on your other devices only once they have synced, which can take up to five syncs when both changed something: until then the other device can still treat it as it was. If you delete a confidential one on one device while you change another on a second device, it can come back, still confidential.
+- What Cortex wrote in a project's notebook, decisions and tasks follows the chat it came from. When that chat becomes confidential, only a model on this computer gets those sections, decisions and tasks, also after you delete the chat or correct a word. The rest of the project still goes to any model. In a connected folder, the notes tools, the search and the check of rules keep the notes that hold them from a model elsewhere too, also after you rename or move the file. A Code task, a command or another program that opens the folder still reads every file in it. If a notebook or a project's decisions cannot be read, no note of that folder goes to a model elsewhere, and Cortex says why and where to put a good copy back.
+- You can choose who may read a project's notebook, decisions and tasks, and your own task list, as you do for other artifacts. What is confidential because of its chat has a badge.
 - A confidential task list is read only by a model on this computer, also when you delegate one of its tasks. A model elsewhere can still add a task. A list that cannot be read is no longer taken for an empty one and written over: Cortex says so and leaves it as it is.
 - With Private on, the wake word says once why it cannot hear you, and dictation in other apps keeps what you said until you try again or cancel.
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
@@ -161,6 +170,7 @@
 - In the window to edit a tool, the test input reads from left to right in Arabic too, and "Testing…" is in your language.
 - Tab and Shift+Tab stay in the window that is open, also past a folded section, and go through a menu that is open over it.
 - In Arabic, code, addresses and commands in a field read from left to right. A tool's name and description follow the language they are written in.
+- In Arabic, the names in the sidebar are beside their icons, and the chats of a project are set in from the right.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
@@ -175,6 +185,8 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - The card that asks you to allow something says what it is in your language, also for the tools the assistant writes, notes, email, video and your agents. Some cards showed the tool's internal name, as in “Promote tool”.
 - “Always allow” for a tool the assistant wrote is for the version you gave it to. A new version that can use the network or write files asks again, and so does one allowed before this update, once.
 - A tool you approve can be used in the same reply. The assistant was told that it did not exist until your next message.
+- On Linux, only your own account can open the folders where Cortex keeps its settings and its data.
+- “Delete all” in Memories says what stays: earlier versions, in Versions, and your pages.
 
 ### Changed
 
@@ -204,11 +216,13 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - Automatic asks less for work inside the folder you gave the chat, and always asks before it sends a message or data, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
 - After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why. A website you allowed for a chat does the same, and its own pages do not count.
 - A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
+- A tool you set to "Ask" in Connections now asks every time, in Automatic too. Turning off "Always allow" for a group sets each tool in it to "Ask", also those that only read. Choose "Allow" for the ones that need not ask.
+- Save your routines once if they open a web page named in their instructions: open the routine, check the instructions and press Save. Until then, after a run has read something private and something others wrote, it asks before it opens that page, or leaves it out if the routine is set to refuse. The result then says so. The same goes for a routine the assistant made for you.
 - Routines and messengers have a new switch, "Send messages and act on websites". It is off until you turn it on, and "Allow changes" no longer sends anything by itself. With it on, a run still stops before a payment, and before sending something after it has read a page, an email or a document from outside. If a routine of yours sent messages until now, Cortex asks you once, on its row and under Needs you, and holds its messages until you answer.
 - In Telegram, with both approval settings on, a chat you started there asks you there before it sends something, and shows the whole message.
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.
 - The email connection's id is now `email`; an email account set up before must be set up again.
-- Every package (`.deb`, `.rpm`, AppImage, Windows, macOS) now includes the pinned `llama-server`, as the Flatpak did, so built-in models run with no download after installing. The packages are bigger by about 25 MB.
+- Every package (`.deb`, `.rpm`, AppImage) now includes the pinned `llama-server`, as the Flatpak did, so built-in models run with no download after installing. The packages are bigger by about 25 MB.
 - Encrypted and synced files use Cortex markers (`CRTXREST1`, `CRTXSYNC1`, `.cortex` sync files); files written with the old markers are not read.
 
 ### Removed

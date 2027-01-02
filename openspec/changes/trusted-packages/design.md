@@ -47,9 +47,9 @@ Package tools do not speak HTTP over a Unix socket. A small static helper, mount
 
 The keeper that ends a command also closes its socket.
 
-**The helper in the packages.** It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step (`scripts/build-package-relay.sh`) builds it before the app, and it travels as `package-list.gz` does, as a resource. It is named in a file of its own, `tauri.relay.conf.json`, because `tauri.packages.conf.json` is also used on macOS and Windows, where there is no helper:
+**The helper in the packages.** The packages do not carry it until the store is turned on (4.8), as nothing in a release build would start it. It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step (`scripts/build-package-relay.sh`) builds it before the app, and it will travel as `package-list.gz` does, as a resource. It is named in a file of its own, `tauri.relay.conf.json`, because `tauri.packages.conf.json` is also used on macOS and Windows, where there is no helper:
 
-| Package | Where the helper is |
+| Package | Where the helper will be |
 |---|---|
 | deb, rpm | `/usr/lib/cortex/` |
 | AppImage | the same folder inside its image |
@@ -435,7 +435,11 @@ The tools name only the first package that stops them. So the store finds out wh
 
 **An answer is for what was shown.** The card shows the project, and of each package the name, the version and why it asks. It lists at most 20 packages and says how many more there are; a yes does not let those in, and the next card asks about them. The answer belongs to that one card: another command or chat that asks for the same version at the same time has a card of its own, and an answer to one is never applied to the other. The two refusals are asked when the card is made and again when the answer is kept, so a version that is reported is never on a card, and one that is reported meanwhile is not kept. What is kept has the checksum too. Other bytes, another version or another project ask again. `decide` stays as it is: a version that a person allowed counts as one that the project already had (rule 3), which comes after the two refusals, so no yes lets in what is reported or changed. Nothing is kept when protection was turned off while the card waited, also when it is on again. A yes to more new names gives the project another 140 for that day, or another 20 of those that do not exist.
 
-**Names on the card are text from others.** Control characters and those that change the direction of a text are not shown, each name is kept apart from the direction of the sentence around it, and a long one is cut in the middle with the whole name within reach.
+**What is checked for a card, and for how long.** Looking up what a card lists ends after 2 seconds, also inside a file that is being hashed, and when nobody waits for the card any more; what was not looked up by then counts among those that are not listed. Keeping a yes has 2 seconds of its own. A file of the store that is damaged, cannot be read or takes too long is not known to have changed, so a yes to it is kept. That lets in no bytes that were not checked, as they are checked each time that the file is served. A version with more than 1,000 files, which Python allows, is on no card, as a yes keeps the checksum of each: it stays refused.
+
+**Where a yes is kept, and who can change it.** In `chat/packages/state.json`, in the folder of the app's settings. Commands in isolation do not see that folder, and the file tools refuse it. A command that a person lets run directly on this computer has that person's own access, this file included.
+
+**Names on the card are text from others.** Names and versions of packages have only plain letters, or the store does not serve them. The name of a folder can have any: control and invisible characters and those that change the direction of a text are written out (`[U+200B]`), so that none hides a part of itself. Letters that look alike, as in two alphabets, still do: the card shows the whole folder, and a yes belongs to the folder and not to its name. Each name is kept apart from the direction of the sentence around it, and a long one is cut in the middle with the whole name within reach.
 
 **The cards.**
 

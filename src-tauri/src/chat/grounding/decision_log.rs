@@ -17,6 +17,7 @@ use cortex_kernel::prompt::tokens;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::error::ChatError;
+use crate::chat::kept_here::{self, Chats};
 use crate::support::text::clip;
 
 /// Tokens the active decisions may take in a chat's system prompt (report 08 §4.3). They come
@@ -126,6 +127,13 @@ fn clean(text: &str) -> Result<String, ChatError> {
     Ok(clip(&one_line, TEXT_CHARS))
 }
 
+impl Decision {
+    /// The chat it came from.
+    pub(crate) fn chat(&self) -> Option<&str> {
+        self.source.as_ref().map(|s| s.chat.as_str())
+    }
+}
+
 impl Log {
     pub(crate) fn get(&self, id: &str) -> Option<&Decision> {
         self.decisions.iter().find(|d| d.id == id)
@@ -231,6 +239,20 @@ impl Log {
             Status::Proposed,
             now,
         ))
+    }
+
+    /// [`Self::propose`] as if the decisions that `chats` keep here were not in the log.
+    pub(crate) fn propose_beside(
+        &mut self,
+        chats: &Chats,
+        text: &str,
+        source: Option<Source>,
+        model: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Option<String> {
+        let stays = |d: &Decision| chats.stay(d.chat());
+        let propose = |log: &mut Log| log.propose(text, source, model, now);
+        kept_here::beside(self, |l| &mut l.decisions, |d| &d.id, stays, propose)
     }
 
     /// The person accepts a proposal, with their edit of its text when they made one.

@@ -91,11 +91,11 @@ computer. Changing the address of a service removes its key, and Settings asks f
 | Keyless web search: `www.bing.com`, `html.duckduckgo.com` | The `web_search` tool, when no engine is chosen | Default, when web search runs | Stopped, unless "In Private, allow internet search" is on |
 | Keyless web search, second try: `*.wikipedia.org` (Wikipedia's Action API, `/w/api.php`) | The words of a `web_search` whose Bing and DuckDuckGo pages gave nothing usable: one edition (the language of the query, else of the interface), then at most one more, one request at a time, identified as `Cortex/<version>` and nothing else | Default, only while no engine is chosen | Never asked while Privado is on, also with "In Private, allow internet search" |
 | Chosen web search: `api.search.brave.com`, `api.tavily.com`, a SearXNG address | The `web_search` tool | You, in Ligações → Web search | Stopped, unless "In Private, allow internet search" is on; a SearXNG on this computer works |
-| Web pages | Reading a page or a source, saving a page to a library, and the icon and preview of an answer's sources | You, or the assistant from a source in a chat | Stopped, also with internet search allowed: a source keeps its letter as icon, and its card says why there is no preview |
+| Web pages | Reading a page or a source, saving a page to a library, and the icon and preview of an answer's sources (see "When a site's icon or a page's preview is fetched") | You, or the assistant from a source in a chat | Stopped, also with internet search allowed: a source keeps its letter as icon, and its card says why there is no preview |
 | Web pages in your own browser (`browser_view`, `browser_act`) | The assistant opens a page in the Chrome, Chromium, Edge or Brave you have, with that agent's own profile, and reads or uses it. Only `http` and `https` pages, for the first address and each one after it; never a file of this computer | The assistant, in a chat; using a page asks first, and "Always allow" covers that site in that chat (see "What an allowed site or program can still do") | Stopped, unless the page is on this computer. Then the browser itself reaches only this computer, whatever the page asks for, and uses a separate profile without the agent's sign-ins. Settings that cannot be read count as Privado on. If you turn it on while a page is in use, the next address or page outside is refused, but a page of this computer already open keeps its network until that call ends |
 | `huggingface.co` | Downloading built-in models | You, when you download one or first start local chat dictation without Whisper installed | Allowed: nothing of yours is sent, and Privado needs a model here |
 | `github.com` (llama.cpp releases) | Downloading the pinned `llama-server` the first time a built-in model runs, only when the app has no copy of its own: every package includes it, so this is for a development build or an install that lost it | You, by using a built-in model | Allowed: nothing of yours is sent |
-| `github.com` (Cortex releases) | Looking for a newer version, and downloading it | You: off until you turn it on (the welcome asks once; Settings → Updates), or "Check now" | Automatic checks stopped; a check you ask for runs |
+| `github.com` (Cortex releases) | Looking for a newer version, and downloading it. A Flatpak only looks, when you turned the checks on | You: off until you turn it on (the welcome asks once; Settings → Updates), or "Check now" | Automatic checks stopped; a check you ask for runs |
 | `raw.githubusercontent.com` | Installing a skill from a GitHub address | You give the address | Stopped |
 | Connectors, such as the catalog's `mcp.atlassian.com`, `mcp.platform.opentargets.org`, `gitea.com`, `codeberg.org`, `homeassistant.local` | Tools of a service you connect (MCP or OpenAPI) | You, in Ligações | Stopped, signing in included, unless the server is on this computer. Turning it on closes the open sessions with servers elsewhere, and nothing more is sent over them; a local (stdio) MCP server is a program here (see "Programs Cortex starts") |
 | Email servers | Reading and sending mail (IMAP, SMTP) | You, in Ligações → Email | Stopped, unless the server is on this computer |
@@ -110,6 +110,37 @@ computer. Changing the address of a service removes its key, and Settings asks f
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
 | Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `git-lfs` to the same server when a push holds files it keeps (to another one only after you allow it), a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
+
+## When a site's icon or a page's preview is fetched
+
+A short link in an answer, the card over it, the Sources button and the Sources panel show a site's
+icon. The card and the panel can also show a preview: the page's title, description and picture.
+Cortex asks for them only when all of this holds:
+
+- **The answer got something from there**: a result of its web search, a page that it opened or read,
+  a video that it read, an item of a feed, or a passage or document of a library that was saved from a
+  web page and shows its address (`webview/pages/app/chat/source-sites.ts`). In "Search everything",
+  the web results on the page. For an icon the site is enough. For a preview it has to be that very
+  page, as the rest of an address can carry something of yours. A link that the model only wrote, or
+  that a worker or a connector named, is not enough.
+- **It is not kept here already.** What is kept is shown without a request, and a site without an icon
+  is not asked again for seven days.
+- **Private is off.**
+- **The address is not of this computer or its network.** Every address that the name leads to is
+  checked, and the connection goes to those; a redirect and the picture of a preview are checked in the
+  same way.
+- **The system does not send the request through a proxy.** A proxy looks names up itself, so where
+  they lead would not be known.
+
+For an icon it asks the site for `/favicon.ico` and, if there is none, for its home page and the icon
+named there, which can be at another address; the same again with `www.`. Each request ends after six
+seconds, and reading stops at 200 KB for an icon and 256 KB for the page. A preview is read when the
+pointer rests on the link, or when the panel opens with a source that has no description or only a
+short title: each request ends after eight seconds, and reading stops at 512 KB for the page and
+1.5 MB for the picture.
+
+Any other link keeps the first letter of its site, its card shows the address, and it works as before.
+In other places with links (documents, notes, a worker's report) nothing is asked.
 
 ## Confidential reads in chat turns
 

@@ -120,6 +120,22 @@ impl Vault {
         &self.entries
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Goes on as if the files that `hidden` names by their place and text were not there, until the
+    /// next refresh.
+    pub fn hide(&mut self, hidden: impl Fn(&str, &str) -> bool) {
+        let mut entries = std::mem::take(&mut self.entries);
+        entries.retain(|name, _| {
+            let text = self.read(name).map(|note| note.text);
+            !hidden(name, &text.unwrap_or_default())
+        });
+        self.names = resolve::Names::build(&entries);
+        self.entries = entries;
+    }
+
     fn persist(&self) -> io::Result<()> {
         let mut tmp = NamedTempFile::new_in(self.cache.parent().ok_or_else(invalid)?)?;
         {

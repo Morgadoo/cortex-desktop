@@ -186,6 +186,7 @@ impl ApprovalGate for Slow {
         _: &Value,
         _: Option<&ApprovalReason>,
         _: Option<&str>,
+        _: bool,
     ) -> ApprovalDecision {
         tokio::time::sleep(Duration::from_secs(300)).await;
         ApprovalDecision::Once
