@@ -238,14 +238,6 @@
         "rust-std",
         "Apache-2.0"
       ]
-    },
-    {
-      "name": "GNU C Library, in cortex-package-relay",
-      "version": "of the system that built it",
-      "licence": "LGPL-2.1-or-later",
-      "texts": [
-        "LGPL-2.1"
-      ]
     }
   ],
   "exceptions": {
