@@ -81,47 +81,147 @@ fn a_worker_marks_itself_only_when_its_chat_is_not_known() {
     assert!(marked(&worker) && !marked(&long));
 }
 
+/// A mark as earlier versions made it, also for an ordinary chat whose worker ran.
+fn marked_before(dir: &std::path::Path, chat: &str) {
+    mark_temporary(dir, chat);
+    std::fs::write(super::dir(dir).join("temporary").join(chat), b"").unwrap();
+}
+
+fn logs(dir: &std::path::Path, chat: &str) {
+    record(dir, Entry::new(Kind::Tool, Outcome::Ok, chat, "web_search"));
+}
+
+fn saves(dir: &std::path::Path, id: &str, temporary: bool, confidential: bool) {
+    let mut chat = crate::chat::store::Conversation::new(id.into(), None, None);
+    (chat.temporary, chat.confidential) = (temporary, confidential);
+    crate::chat::store::save_conversation(dir, &chat).unwrap();
+}
+
 #[test]
 fn only_a_chat_that_never_was_temporary_loses_its_mark() {
-    use crate::chat::store::{save_conversation, Conversation};
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
-    let logs = |chat: &str| record(d, Entry::new(Kind::Tool, Outcome::Ok, chat, "web_search"));
-    let chat = |id: &str, temporary: bool, confidential: bool| {
-        let mut chat = Conversation::new(id.into(), None, None);
-        (chat.temporary, chat.confidential) = (temporary, confidential);
-        save_conversation(d, &chat).unwrap();
-    };
     // Marked by a worker, after its own first entry.
     for id in ["ordinary", "confidential", "gone", "still-temporary"] {
-        logs(id);
+        logs(d, id);
     }
-    for id in [
-        "ordinary",
-        "confidential",
-        "gone",
-        "still-temporary",
-        "kept",
-        "silent",
-    ] {
-        mark_temporary(d, id);
+    let stay = ["confidential", "gone", "still-temporary", "kept", "silent"];
+    for id in stay.into_iter().chain(["ordinary"]) {
+        marked_before(d, id);
         if id != "silent" {
-            logs(id);
+            logs(d, id);
         }
     }
-    chat("ordinary", false, false);
-    chat("confidential", false, true);
-    chat("still-temporary", true, false);
+    saves(d, "ordinary", false, false);
+    saves(d, "confidential", false, true);
+    saves(d, "still-temporary", true, false);
     // Temporary from its first message, and then kept by the person.
-    chat("kept", false, false);
-    chat("silent", false, false);
+    saves(d, "kept", false, false);
+    saves(d, "silent", false, false);
     for _ in 0..2 {
         unmark_ordinary(d);
         assert!(!is_temporary(d, "ordinary"));
-        for id in ["confidential", "gone", "still-temporary", "kept", "silent"] {
+        for id in stay {
             assert!(is_temporary(d, id), "{id}");
         }
     }
+}
+
+/// The error that would write private words to the log: whatever the log holds of it, a chat that is
+/// temporary now keeps its mark, and so does one whose file cannot be read or is not there yet.
+#[test]
+fn a_chat_that_is_temporary_now_never_loses_its_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    for id in ["before", "now", "unread", "unsaved"] {
+        logs(d, id);
+    }
+    marked_before(d, "before");
+    marked_before(d, "unread");
+    marked_before(d, "unsaved");
+    saves(d, "before", true, false);
+    saves(d, "unread", true, false);
+    let file = crate::chat::store::chat_dir(d).join("conversations/unread.json");
+    assert!(file.exists());
+    std::fs::write(file, "{ cut off").unwrap();
+    // Marked by this version, as a turn does it: not looked at, even where its file says ordinary.
+    mark_temporary(d, "now");
+    saves(d, "now", false, false);
+    for _ in 0..2 {
+        unmark_ordinary(d);
+        for id in ["before", "now", "unread", "unsaved"] {
+            assert!(is_temporary(d, id), "{id}");
+        }
+    }
+    let secret = Entry {
+        arguments: "private words".into(),
+        ..Entry::new(Kind::Tool, Outcome::Ok, "before", "web_search")
+    };
+    record(d, secret);
+    let text = serde_json::to_string(&entries(d, None)).unwrap();
+    assert!(!text.contains("private"), "{text}");
+}
+
+/// The mark of a chat that the person kept is settled once: the log is read whole for it, and that
+/// must not happen at every start. A log that says nothing settles nothing.
+#[test]
+fn a_mark_that_stays_is_looked_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    marked_before(d, "kept");
+    saves(d, "kept", false, false);
+    let mark = || std::fs::read(super::dir(d).join("temporary/kept")).unwrap();
+    unmark_ordinary(d);
+    assert!(mark().is_empty(), "no log to tell by");
+    logs(d, "kept");
+    unmark_ordinary(d);
+    assert!(!mark().is_empty());
+    // Were it looked at again, this entry would take it back.
+    let line = Entry::new(Kind::Tool, Outcome::Ok, "kept", "web_search");
+    super::chain::append(d, line).unwrap();
+    unmark_ordinary(d);
+    assert!(is_temporary(d, "kept"));
+}
+
+/// What the first start after the update costs with a large log, and every other one. Prints one
+/// JSON line.
+#[test]
+#[ignore = "a measurement: run it with --release, CORTEX_PERF_DIR and CORTEX_PERF_ENTRIES"]
+fn perf_old_marks_with_a_large_log() {
+    let root = std::env::var_os("CORTEX_PERF_DIR").expect("a folder on a real disk");
+    let entries = std::env::var("CORTEX_PERF_ENTRIES").map_or(10_000, |n| n.parse().unwrap());
+    let dir = tempfile::tempdir_in(root).unwrap();
+    let d = dir.path();
+    marked_before(d, "kept");
+    saves(d, "kept", false, false);
+    for i in 0..entries {
+        let entry = Entry {
+            arguments: format!("{{\"query\":\"{}\"}}", "word ".repeat(40)),
+            detail: "result ".repeat(40),
+            ..Entry::new(
+                Kind::Tool,
+                Outcome::Ok,
+                &format!("c{}", i % 50),
+                "web_search",
+            )
+        };
+        record(d, entry);
+    }
+    let timed = || {
+        let started = std::time::Instant::now();
+        unmark_ordinary(d);
+        started.elapsed().as_secs_f64() * 1000.0
+    };
+    let (first, later) = (timed(), timed());
+    let files = walkdir::WalkDir::new(super::dir(d)).into_iter().flatten();
+    let bytes: u64 = files
+        .filter_map(|f| f.metadata().ok())
+        .map(|m| m.len())
+        .sum();
+    println!(
+        "{}",
+        serde_json::json!({ "entries": entries, "bytes": bytes, "first_ms": first, "later_ms": later })
+    );
 }
 
 #[tokio::test]

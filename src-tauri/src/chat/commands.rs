@@ -703,7 +703,17 @@ mod tests {
         }
         // The backups go along: they have none of these.
         crate::chat::backup::daily(&data);
+        // Include the latest statistics even while SQLite still has them in its write-ahead log.
+        let traces = crate::chat::traces::start_run(&data, "r", "a", None, "model");
+        assert!(traces);
+        crate::chat::traces::step_tools(&data, "r", 12, 34);
+        crate::chat::traces::end_run(&data, "r", "done", Some(56));
         export_data(&data, &out).unwrap();
+        let run = crate::chat::traces::run_detail(&out, "r").unwrap().run;
+        assert_eq!(
+            (run.tool_ms, run.wait_ms, run.millis),
+            (Some(12), Some(34), Some(56))
+        );
         for file in [
             "chat/settings.json",
             "chat/conversations/a.json",

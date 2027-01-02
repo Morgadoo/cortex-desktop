@@ -9,11 +9,13 @@ use futures::future::BoxFuture;
 mod background;
 mod outside;
 mod private;
+mod question;
 pub(super) use outside::IN_A_DOCUMENT;
 use private::PRIVATE_NOTES;
 pub(super) use private::READ_CONFIDENTIAL;
 #[cfg(test)]
 pub(super) use private::{PRIVATE_IMAGE, PRIVATE_OFFLINE};
+pub(super) use question::ask_user;
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -52,19 +54,26 @@ pub(crate) async fn guarded_call<F>(
 where
     F: std::future::Future<Output = tools::Outcome>,
 {
-    if gate.read_confidential() {
-        if !local_call(name) {
-            return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN);
-        }
-    } else if let Some(reason) =
-        crate::chat::hooks::before_tool(config_dir, conversation_id, name, arguments, workdir).await
-    {
-        return tools::Outcome::err(format!("A hook blocked this call: {reason}"));
+    let clock = cortex_tools::progress::Progress::current();
+    let run_of = trace.map(str::to_string);
+    let mut record = crate::chat::traces::CallRecord::open(config_dir, run_of, name, clock);
+    let refused = if gate.read_confidential() {
+        (!local_call(name)).then(|| crate::chat::artifact_gate::KEPT_IN.to_string())
+    } else {
+        crate::chat::hooks::before_tool(config_dir, conversation_id, name, arguments, workdir)
+            .await
+            .map(|reason| format!("A hook blocked this call: {reason}"))
+    };
+    if let Some(told) = refused {
+        cortex_tools::progress::fails("refused");
+        record.end(&told, true);
+        return tools::Outcome::err(told);
     }
     // The agent's vault secrets reach the processes this call starts, and never the model.
     let secrets =
         crate::chat::vault::env_for(config_dir, agent.map(|a| a.secrets.as_slice())).await;
     let started = std::time::Instant::now();
+    record.began = started;
     // A written tool records its runs itself, in this run's trace.
     let run = crate::chat::audit::in_run(trace.unwrap_or_default().to_string(), run);
     let run = crate::chat::vault::scope(secrets.clone(), run);
@@ -103,25 +112,12 @@ where
             audit::record(config_dir, entry);
         }
     }
-    if let Some(trace) = trace {
-        if name.starts_with("script__") {
-            // A written tool records its own runs where it actually ran (also when another tool
-            // calls it), so a refusal before it runs (declined, nobody to approve, a changed or
-            // unapproved tool, the rate limit) is not counted against it as a failure. A run that
-            // fails, a lapsed grant's denial included, is.
-            if !outcome.is_error {
-                crate::chat::traces::attribute(config_dir, trace, "tool", name, true);
-            }
-        } else {
-            crate::chat::traces::tool_call(
-                config_dir,
-                trace,
-                name,
-                started.elapsed().as_millis() as u64,
-                !outcome.is_error,
-            );
-        }
+    // A written tool records its own runs where it actually ran (also when another tool calls it):
+    // here only that it was not let through.
+    if name.starts_with("script__") && record.begun() {
+        record.run = None;
     }
+    record.end(&outcome.text, outcome.is_error);
     if !outcome.is_error && crate::chat::traces::empty_result(&outcome.text) {
         crate::chat::traces::signal(config_dir, conversation_id, None, "empty_result");
     }
@@ -260,7 +256,7 @@ impl Runner<'_> {
             {
                 tools::Outcome::ok("Nobody is available to answer during this scheduled run; continue with your best judgement and state your assumptions.")
             } else if call.function.name.as_str() == ASK_USER {
-                ask_user(self.host.as_ref(), self.id, call, cancel).await
+                self.ask(call, cancel).await
             } else {
                 tokio::select! {
                     biased;
@@ -276,6 +272,23 @@ impl Runner<'_> {
             made.told(|| stopped::reads(registry, name, &input))
         });
         known.collect()
+    }
+
+    /// [`ask_user`], in the traces: the person is waited for, and nothing else is done.
+    async fn ask(&self, call: &ToolCall, cancel: &mut watch::Receiver<bool>) -> tools::Outcome {
+        use cortex_tools::progress::{begins, waits, Progress};
+        let clock = Progress::default();
+        let (run, tool) = (Some(self.run.to_string()), Some(clock.clone()));
+        let record = crate::chat::traces::CallRecord::open(self.config_dir, run, ASK_USER, tool);
+        let asked = async {
+            begins();
+            waits(ask_user(self.host.as_ref(), self.id, call, cancel)).await
+        };
+        let told = clock.of(asked).await;
+        if !(told.is_error && *cancel.borrow()) {
+            record.end(&told.text, told.is_error);
+        }
+        told
     }
 
     /// Attach the batch's notes to the message that requested the tools.
@@ -385,6 +398,7 @@ impl Runner<'_> {
         // `only_tools`, the composer's tools turned off, a temporary chat's missing memory tools.
         // A model that names anything else, from an injected page or a guess, is refused.
         if !self.offered.iter().any(|t| t.name == name) {
+            cortex_tools::progress::fails("unknown");
             return tools::Outcome::err(format!("There is no tool named {name} here."));
         }
         if let Some(handler) = handlers::find(name) {
@@ -747,49 +761,5 @@ impl Runner<'_> {
         };
         let input = tools::from_run_code(arguments).map_err(|e| tools::Outcome::err(e.to_string()));
         Some(input.map(|input| (run, self.placed(&run.name, input))))
-    }
-}
-
-/// Puts the model's question to the user and waits for the answer.
-pub(super) async fn ask_user(
-    host: &dyn Host,
-    id: &str,
-    call: &ToolCall,
-    cancel: &mut watch::Receiver<bool>,
-) -> tools::Outcome {
-    let arguments = Value::Object(call.function.arguments.clone());
-    let call_id = call.id.to_string();
-    let question = arguments
-        .get("question")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let options = arguments
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_str)
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
-    let state = host.chat_state();
-    let answer = state.ask(&call_id);
-    host.emit(ChatEvent::Question {
-        conversation_id: id.into(),
-        call_id: call_id.clone(),
-        question,
-        options,
-    });
-    tokio::select! {
-        _ = cancelled(cancel) => {
-            state.forget_question(&call_id);
-            tools::Outcome::err(stopped::NOT_ANSWERED)
-        }
-        answer = answer => match answer {
-            Ok(text) => tools::Outcome { text, is_error: false },
-            Err(_) => tools::Outcome::err("The user dismissed the question."),
-        }
     }
 }

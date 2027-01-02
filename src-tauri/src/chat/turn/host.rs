@@ -298,6 +298,8 @@ pub(crate) mod testing {
         pub meanwhile: Mutex<Option<Meanwhile>>,
         /// When set, a card is shown and never answered.
         pub card_stays: std::sync::atomic::AtomicBool,
+        /// How long a card waits for its answer.
+        pub card_takes: Mutex<std::time::Duration>,
         /// When set, nobody can answer a card ([`Host::can_answer`]).
         pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
@@ -333,6 +335,7 @@ pub(crate) mod testing {
                 answer: Mutex::new(ApprovalDecision::Deny),
                 meanwhile: Mutex::default(),
                 card_stays: Default::default(),
+                card_takes: Default::default(),
                 nobody: Default::default(),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
@@ -439,6 +442,10 @@ pub(crate) mod testing {
             let answer = self.answered(tool, input, why);
             if self.card_stays.load(std::sync::atomic::Ordering::SeqCst) {
                 std::future::pending::<()>().await;
+            }
+            let takes = *self.card_takes.lock().unwrap();
+            if !takes.is_zero() {
+                tokio::time::sleep(takes).await;
             }
             if let Some(receipt) = receipt {
                 let waited = std::time::Duration::ZERO;

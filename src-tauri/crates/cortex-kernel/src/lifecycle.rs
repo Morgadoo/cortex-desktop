@@ -284,19 +284,22 @@ mod tests {
             tool: "script__flaky".into(),
             calls: 6,
             failures: 4,
-            avg_ms: 1,
+            avg_ms: Some(1),
+            ..ToolStat::default()
         };
         let fine = ToolStat {
             tool: "script__ok".into(),
             calls: 6,
             failures: 1,
-            avg_ms: 1,
+            avg_ms: Some(1),
+            ..ToolStat::default()
         };
         let rare = ToolStat {
             tool: "script__rare".into(),
             calls: 2,
             failures: 2,
-            avg_ms: 1,
+            avg_ms: Some(1),
+            ..ToolStat::default()
         };
         assert_eq!(
             decide(&[], &[failing, fine, rare], Utc::now()).demote,
@@ -310,7 +313,8 @@ mod tests {
             tool: tool.into(),
             calls,
             failures,
-            avg_ms: 1,
+            avg_ms: Some(1),
+            ..ToolStat::default()
         };
         let week = [
             stat("script__worse", 10, 4),

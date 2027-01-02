@@ -6,14 +6,15 @@ use crate::chat::error::ChatError;
 mod aside;
 mod call;
 use call::{
-    count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
-    tell_usage, window_after,
+    calls_in, count_broken, filter_from_now, keep_reply, keep_streamed, record_end, reply_of,
+    sent_out, tell_usage, window_after,
 };
 mod loops;
 mod pages;
 mod proof;
 mod request;
 mod written_call;
+pub(super) use call::Attempt;
 use loops::{guard_call, stopped_stuck};
 pub(super) use request::{carried, remind, with_summary};
 
@@ -127,7 +128,11 @@ impl TurnSteps<'_> {
     /// The request for this step: guidance sent meanwhile joins the conversation, older turns are
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
-    async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
+    async fn prepare_request(
+        &mut self,
+        step: usize,
+        last: bool,
+    ) -> Result<CompletionRequest, ChatError> {
         let ran = self.ran.take();
         let check_over = self.check_over().filter(|_| last);
         let notes = self.notes_now();
@@ -155,6 +160,7 @@ impl TurnSteps<'_> {
             gate,
             budget: self_budget,
             scope,
+            run,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
@@ -166,7 +172,7 @@ impl TurnSteps<'_> {
         if !summaries.failed && leaves_room(window, system, sent) {
             match compact_if_needed(
                 host.as_ref(),
-                (model, model_ref),
+                (model, model_ref, (*run, step)),
                 conversation,
                 window,
                 config_dir,
@@ -303,12 +309,22 @@ impl TurnSteps<'_> {
         };
         // Decided once: an approval given during the step ("Always allow") must not move a call
         // out of the sequential queue after it was kept out of the concurrent batch.
-        let mut waits = Vec::with_capacity(calls.len());
-        for call in calls {
-            waits.push(runner.waits_on_user(call).await);
-        }
-        let sequential = super::runner::after_the_rest(calls, &waits);
-        let outcomes = runner.run_batch(calls, &sequential, &mut self.cancel).await;
+        let step = cortex_tools::progress::Progress::default();
+        let cancel = &mut self.cancel;
+        let made = async {
+            cortex_tools::progress::begins();
+            let mut waits = Vec::with_capacity(calls.len());
+            for call in calls {
+                waits.push(runner.waits_on_user(call).await);
+            }
+            let sequential = super::runner::after_the_rest(calls, &waits);
+            runner.run_batch(calls, &sequential, cancel).await
+        };
+        let outcomes = step.of(Box::pin(made)).await;
+        let took = step.took();
+        let (ran, waited) = (took.ran.unwrap_or_default(), took.waited);
+        let ms = |time: std::time::Duration| time.as_millis() as u64;
+        crate::chat::traces::step_tools(&self.config_dir, self.run, ms(ran), ms(waited));
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut self.conversation.usage, self.window);
@@ -345,17 +361,32 @@ fn still_open(
     Err(crate::chat::connect::PRIVATE_CHAT.into())
 }
 
-/// Puts `call` through the personal-data filter when it was turned on after the call was made.
-fn filter_from_now(
-    config_dir: &std::path::Path,
-    model_ref: &str,
-    call: &mut CompletionRequest,
-    redactions: &mut privacy::Redactions,
-    filter: &mut bool,
-) {
-    if !*filter && privacy::applies(config_dir, model_ref, None) {
-        *redactions = privacy::filter(config_dir, model_ref, call, true);
-        *filter = true;
+impl TurnSteps<'_> {
+    async fn finish_step(
+        &mut self,
+        step: usize,
+        last: bool,
+        response: &rig_core::completion::CompletionResponse,
+        estimate: f64,
+        thought_ms: Option<u32>,
+        call: &CompletionRequest,
+    ) -> Result<Reply, String> {
+        let (message, calls) = reply_of(response, self.filter, &self.redactions);
+        self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
+            .await;
+        super::widget_gate::prepare_calls(&mut self.conversation, &calls);
+        let replied = keep_reply(&mut self.conversation, message, thought_ms);
+        let cut = response.finish_reason() == Some(FinishReason::Length);
+        if calls.is_empty() && replied && self.takes_back_call(last, cut, call).await {
+            return self.save().map(|()| Reply::Answered);
+        }
+        let calls = self.or_keep_page(calls, !last && replied, cut).await;
+        if calls.is_empty() {
+            return self.answered(step, last, cut, replied).await;
+        }
+        info!("chat step {step}: {} tool call(s)", calls.len());
+        self.calls = calls;
+        self.save().map(|()| Reply::CalledTools)
     }
 }
 
@@ -416,7 +447,7 @@ impl Steps for TurnSteps<'_> {
         if !crate::chat::connect::may_take_over(&self.config_dir, &self.model_ref) {
             return Err(crate::chat::connect::PRIVATE_CHAT.into());
         }
-        let mut call = self.prepare_request(last).await?;
+        let mut call = self.prepare_request(step, last).await?;
         let retries = self.retries();
         let TurnSteps {
             host,
@@ -441,7 +472,8 @@ impl Steps for TurnSteps<'_> {
         let mut failed = FailedCalls::default();
         let strict = host.chat_state().part::<super::roles::Strict>();
         let mut notice = RetryNotice::new(host, id, model_ref);
-        let call_started = std::time::Instant::now();
+        // When the attempt before ended: what comes after it is waiting, not the model.
+        let mut ended = None;
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
         let mut estimate: f64;
@@ -454,7 +486,11 @@ impl Steps for TurnSteps<'_> {
             let mut stream = model
                 .stream(prompt_cache(ordered, model_ref))
                 .map_err(ChatError::internal)?;
+            let mut attempt = Attempt::begin(config_dir, (run, step), model_ref, ended);
             let read = read_stream(&mut stream, cancel, *filter, redactions, &mut notice).await;
+            if let Some(at) = read.first {
+                attempt.piece(at);
+            }
             if read.cancelled {
                 keep_streamed(config_dir, id, conversation, read)?;
                 return Ok(Reply::Cancelled);
@@ -462,13 +498,18 @@ impl Steps for TurnSteps<'_> {
             thought_ms = thought_millis(read.thinking);
             let mut finished = stream.finish().await;
             if let Some(why) = (finished.as_ref().err()).and_then(crate::chat::egress::refusal) {
+                attempt.not_sent();
                 notice.end();
                 keep_streamed(config_dir, id, conversation, read)?;
                 return Err(why);
             }
             record_end(host, model_ref, finished.as_ref().err());
-            let took = call_started.elapsed().as_millis() as u64;
-            estimate = price_and_trace(config_dir, run, step, model_ref, took, &mut finished);
+            ended = Some(tokio::time::Instant::now());
+            estimate = match &finished {
+                // Traced with what it cost, below.
+                Err(_) if read.begun => 0.0,
+                _ => attempt.end(&mut finished),
+            };
             let e = match finished {
                 Ok(response) => break response,
                 Err(e) => e,
@@ -481,7 +522,7 @@ impl Steps for TurnSteps<'_> {
             if read.begun {
                 notice.broke_off();
                 let sent = (&call, read.arrived);
-                count_broken(host, config_dir, model_ref, conversation, window, sent)?;
+                count_broken(host, &mut attempt, conversation, window, sent)?;
                 let spent = conversation.usage.charged();
                 if next != Next::End && self.budget.out_of_money(spent) {
                     // Starting again would be paid again.
@@ -534,28 +575,15 @@ impl Steps for TurnSteps<'_> {
                 }
             };
             if stopped {
+                let waited = ended.map_or(0, |at| at.elapsed().as_millis() as u64);
+                crate::chat::traces::waited(config_dir, run, waited);
                 // What the failed call had said was taken back.
                 keep_streamed(config_dir, id, conversation, StreamRead::default())?;
                 return Ok(Reply::Cancelled);
             }
         };
-        let (message, calls) = reply_of(&response, *filter, redactions);
-        self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
-            .await;
-        super::widget_gate::prepare_calls(&mut self.conversation, &calls);
-        let replied = keep_reply(&mut self.conversation, message, thought_ms);
-
-        let cut = response.finish_reason() == Some(FinishReason::Length);
-        if calls.is_empty() && replied && self.takes_back_call(last, cut, &call).await {
-            return self.save().map(|()| Reply::Answered);
-        }
-        let calls = self.or_keep_page(calls, !last && replied, cut).await;
-        if calls.is_empty() {
-            return self.answered(step, last, cut, replied).await;
-        }
-        info!("chat step {step}: {} tool call(s)", calls.len());
-        self.calls = calls;
-        self.save().map(|()| Reply::CalledTools)
+        self.finish_step(step, last, &response, estimate, thought_ms, &call)
+            .await
     }
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
@@ -708,24 +736,6 @@ fn note_fallback(
     };
     let text = format!("{why}. The reply is continuing with {label}.");
     note(host, id, conversation, text);
-}
-
-/// The tool calls in an assistant message; `None` for any other message.
-fn calls_in(message: &Message) -> Option<Vec<ToolCall>> {
-    let Message::Assistant(a) = message else {
-        return None;
-    };
-    Some(
-        a.content
-            .iter()
-            .filter_map(|c| match c {
-                rig_core::completion::message::AssistantContent::ToolCall(call) => {
-                    Some(call.clone())
-                }
-                _ => None,
-            })
-            .collect(),
-    )
 }
 
 /// What `find_tools` found joins the conversation's loaded tools; what `unload_tools` names

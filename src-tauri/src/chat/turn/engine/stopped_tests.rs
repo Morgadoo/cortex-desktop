@@ -24,6 +24,7 @@ const DESK: &str = "echo";
 /// Its tools: `look` and `slow_look` only read, `write` and `slow_write` act. The slow ones never
 /// end.
 struct Desk {
+    ask_on_read: bool,
     vetted: bool,
     reached: Arc<Mutex<Vec<String>>>,
 }
@@ -50,6 +51,11 @@ impl Connector for Desk {
             .map(|name| ToolDefinition {
                 name: name.into(),
                 description: name.into(),
+                policy: if name == "look" && self.ask_on_read {
+                    crate::tools::connector_state::ToolPolicy::Ask
+                } else {
+                    Default::default()
+                },
                 read_only: Some(name.ends_with("look")),
                 ..Default::default()
             })
@@ -74,7 +80,7 @@ impl Connector for Desk {
 }
 
 /// A chat whose model makes `names` in one step. The person allowed every tool in `allowed`.
-fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mutex<Vec<String>>>) {
+pub(super) fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mutex<Vec<String>>>) {
     let mut step: Vec<MockStreamEvent> = names
         .iter()
         .enumerate()
@@ -85,9 +91,10 @@ fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mutex<Vec<Strin
     (host.clone(), desk(&host, true, allowed))
 }
 
-fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String>>> {
+pub(super) fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String>>> {
     let reached = Arc::new(Mutex::new(Vec::new()));
     host.registry.register(Desk {
+        ask_on_read: false,
         vetted,
         reached: reached.clone(),
     });
@@ -101,7 +108,10 @@ fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String
 }
 
 /// Runs the turn and presses Stop once `ready`.
-async fn stopped_once(host: &Arc<TestHost>, ready: impl Fn() -> bool) -> Vec<(String, bool)> {
+pub(super) async fn stopped_once(
+    host: &Arc<TestHost>,
+    ready: impl Fn() -> bool,
+) -> Vec<(String, bool)> {
     let asked = request("Go", ApprovalMode::Ask);
     let stop = async {
         while !ready() {
@@ -278,4 +288,14 @@ async fn an_old_chat_with_a_call_without_a_result_says_so_too() {
         results(&kept).is_empty(),
         "the saved messages keep their places"
     );
+}
+
+/// A read whose own declaration asks for a card at the registry's gate.
+pub(super) fn declared_ask(host: &TestHost) {
+    host.registry.register(Desk {
+        vetted: true,
+        reached: Arc::default(),
+        ask_on_read: true,
+    });
+    host.registry.set_connector_enabled(DESK, true);
 }

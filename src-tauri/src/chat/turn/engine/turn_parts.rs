@@ -520,6 +520,8 @@ pub(super) struct StreamRead {
     pub(super) anything: bool,
     /// Whether the reply began, also with a part that is not shown.
     pub(super) begun: bool,
+    /// When it did.
+    pub(super) first: Option<tokio::time::Instant>,
     /// The bytes of text, reasoning and tool arguments that arrived.
     pub(super) arrived: u64,
     /// When the model started and stopped thinking.
@@ -553,6 +555,7 @@ pub(super) async fn read_stream(
     let mut thought = String::new();
     let mut streamed_anything = false;
     let mut begun = false;
+    let mut first = None;
     let mut arrived = 0;
     let mut held = String::new();
     let mut writing: Option<Written> = None;
@@ -568,7 +571,7 @@ pub(super) async fn read_stream(
                 None => break false,
                 Some(Err(_)) => break false, // finish() reports it
                 Some(Ok(Item::Unknown(_))) => {}
-                Some(Ok(Item::Event(event))) => { begun = true; match event {
+                Some(Ok(Item::Event(event))) => { begun = true; first.get_or_insert_with(tokio::time::Instant::now); match event {
                     StreamEvent::Text { text, .. } => {
                         streamed_anything = true;
                         arrived += text.len() as u64;
@@ -618,6 +621,7 @@ pub(super) async fn read_stream(
         thought,
         anything: streamed_anything,
         begun,
+        first,
         arrived,
         thinking,
     }

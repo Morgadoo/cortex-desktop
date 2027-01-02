@@ -544,7 +544,7 @@ mod unsaved;
 mod workspace;
 mod worktrees;
 pub(in crate::chat) use agent_runs::{
-    record as record_agent_run, session_for as agent_session, AgentRun,
+    record as record_agent_run, run_cost, session_for as agent_session, AgentRun,
 };
 pub use agent_runs::{AgentSession, AgentUsage};
 pub use attempt_check::*;

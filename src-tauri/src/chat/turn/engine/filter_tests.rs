@@ -36,7 +36,7 @@ async fn a_summary_elsewhere_is_written_from_placeholders() {
         turn.model = reference.into();
         let writer = MockCompletionModel::from_turns([MockTurn::text("They write to [EMAIL_1].")]);
         let model = writer.clone().erase();
-        let model = (&model, reference);
+        let model = (&model, reference, ("", 0));
         let done = compact_if_needed(host.as_ref(), model, &mut c, 128_000, dir, &turn, 0).await;
         assert_eq!(done, Compaction::Done, "{reference}");
         let asked = format!("{:?}", writer.requests());

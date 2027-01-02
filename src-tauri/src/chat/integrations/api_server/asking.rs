@@ -154,6 +154,7 @@ impl Asking {
                 started: std::time::Instant::now(),
                 sent: context::request_tokens(&request),
                 arrived: 0,
+                first_ms: None,
                 redactions,
                 closed: false,
             },
@@ -205,6 +206,10 @@ impl Reply {
     /// The next piece of text, with the person's own data back in it; `None` at the end.
     pub(super) async fn next(&mut self) -> Option<String> {
         while let Some(item) = self.stream.as_mut()?.next().await {
+            if matches!(item, Ok(Item::Event(_))) {
+                let ms = self.record.started.elapsed().as_millis() as u64;
+                self.record.first_ms.get_or_insert(ms);
+            }
             let text = match item {
                 Ok(Item::Event(StreamEvent::Text { text, .. })) => text,
                 Ok(Item::Event(StreamEvent::Reasoning { text, .. })) => {
@@ -246,6 +251,7 @@ struct Record {
     /// Tokens sent, and bytes that came back: what an answer that broke off is counted by.
     sent: u64,
     arrived: u64,
+    first_ms: Option<u64>,
     redactions: privacy::Redactions,
     closed: bool,
 }
@@ -255,28 +261,33 @@ impl Record {
         if std::mem::replace(&mut self.closed, true) {
             return;
         }
+        let broke = usage.is_none() && self.arrived > 0;
         let mut broken = Usage::new();
-        if self.arrived > 0 {
+        if broke {
             broken.input_tokens = Some(self.sent);
             broken.output_tokens = Some(self.arrived / 4);
         }
         let usage = usage.unwrap_or(&mut broken);
         // The run is in no conversation, which would hold an unpriced model's estimate.
         let estimate = pricing::settle(&self.config_dir, &self.reference, usage);
-        cortex_traces::model_call(
-            &self.config_dir,
-            &self.run,
-            0,
-            &self.reference,
-            self.started.elapsed().as_millis() as u64,
-            Some(traces::Spent {
-                input_tokens: usage.input_tokens.unwrap_or(0),
-                output_tokens: usage.output_tokens.unwrap_or(0),
-                cost: usage.cost.map_or(0.0, |c| c.total) + estimate,
-            }),
-            (outcome == "error").then_some("failed"),
-        );
-        traces::end_run(&self.config_dir, &self.run, outcome);
+        let millis = self.started.elapsed().as_millis() as u64;
+        let (ended, error) = match outcome {
+            "done" => ("ok", None),
+            "cancelled" => ("stopped", None),
+            _ if broke => ("failed", Some("broke_off")),
+            _ => ("failed", Some("failed")),
+        };
+        let call = traces::ModelCall {
+            model: self.reference.clone(),
+            millis,
+            first_ms: self.first_ms,
+            outcome: ended,
+            error,
+            ..Default::default()
+        };
+        let call = traces::spending(call, usage, estimate, broke);
+        traces::model_call(&self.config_dir, &self.run, &call);
+        traces::end_run(&self.config_dir, &self.run, outcome, Some(millis));
     }
 }
 
