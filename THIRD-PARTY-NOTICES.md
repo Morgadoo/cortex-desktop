@@ -1,6 +1,6 @@
 # Third-party notices
 
-Cortex Desktop includes or downloads the following software, under its own licence. The Linux packages also carry `third-party-licences.txt`, with every Rust and npm library in them ([docs/releasing.md](docs/releasing.md#the-licences-of-the-libraries)).
+Cortex Desktop includes or downloads the following software, under its own licence. The Linux packages also carry `third-party-licences.txt`, with every Rust and npm library in them ([docs/releasing.md](docs/releasing.md#the-licences-of-the-libraries)). The AppImage also brings libraries of Debian: `./cortex_*.AppImage --appimage-extract` unpacks it in `squashfs-root/`, with the copyright file of each package in `usr/share/doc/` and the full licence texts in `usr/share/common-licenses/`.
 
 ## llmfit
 

@@ -45,6 +45,7 @@ sed -i "/^set -e$/r $OLDPWD/scripts/appimage-old-system.sh" ./*.AppDir/AppRun
 sed -i '/^exec /i export GST_PLUGIN_SCANNER_1_0="$this_dir/usr/lib/gstreamer-1.0/gst-plugin-scanner" GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/io.github.morgadoo.cortex-desktop/gstreamer.bin"' ./*.AppDir/AppRun
 grep -q '^export GST_PLUGIN_SCANNER' ./*.AppDir/AppRun
 grep -q 'glibc 2.39' ./*.AppDir/AppRun
+"$OLDPWD/scripts/appimage-licences.sh" ./*.AppDir
 rm "$image"
 OUTPUT="$image" "$XDG_CACHE_HOME/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir ./*.AppDir
 

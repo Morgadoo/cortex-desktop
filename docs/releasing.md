@@ -300,6 +300,11 @@ in `scripts/licences/list.json`. That file also names what no lock file does: wh
 `llama.cpp` contain, and the Rust standard library. The script stops when one of these three changes
 version: see what the new one contains, and update the file.
 
+The AppImage also brings libraries of Debian. `scripts/appimage-licences.sh` puts in it the copyright file of
+every Debian package that a file of it comes from, in `usr/share/doc/<package>/`, and the licence texts that
+these point to, in `usr/share/common-licenses/`. It asks Debian's own database who owns each file, and stops
+the build when a file has no owner or a package has no copyright file.
+
 ## Dependency advisories we cannot fix yet
 
 Check this list before a release, and remove a row once its alert closes. The workflow "Dependencies"
