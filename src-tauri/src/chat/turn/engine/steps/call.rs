@@ -28,7 +28,8 @@ pub(super) fn sent_out(
     );
 }
 
-/// One attempt of a model call, traced once: when it ends, or as stopped when it is dropped first.
+/// One attempt of a model call, traced once: when it ends, when Cortex gives up on it, or as stopped
+/// when the person ends it and it is dropped.
 pub(in crate::chat::turn::engine) struct Attempt<'a> {
     config_dir: &'a std::path::Path,
     run: &'a str,
@@ -98,6 +99,11 @@ impl<'a> Attempt<'a> {
         self.call.outcome = "ok";
         self.trace();
         estimate
+    }
+
+    /// Cortex waited as long as it waits, and lets go of it.
+    pub(in crate::chat::turn::engine) fn gave_up(&mut self) {
+        self.failed("timeout");
     }
 
     fn failed(&mut self, kind: &'static str) {

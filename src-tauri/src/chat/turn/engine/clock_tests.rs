@@ -308,3 +308,37 @@ async fn the_place_is_only_of_what_runs_here() {
     let place = of(sandbox::RUN_CODE).place.as_deref();
     assert!(matches!(place, Some("computer" | "isolated")), "{place:?}");
 }
+
+/// What is dropped because Cortex waited long enough has failed, with every call made in it.
+#[tokio::test(start_paused = true)]
+async fn a_call_that_cortex_gives_up_on_has_failed() {
+    use cortex_tools::progress::{begins, Progress};
+    let dir = tempfile::tempdir().unwrap();
+    traces::start_run(dir.path(), "r1", "chat-1", None, "m");
+    for gives_up in [true, false] {
+        let check = Progress::default();
+        let mut work = Box::pin(check.of(async {
+            let clock = Progress::default();
+            let run = Some("r1".to_string());
+            let _record = traces::CallRecord::open(dir.path(), run, "t", Some(clock.clone()));
+            let call = async {
+                begins();
+                std::future::pending::<()>().await;
+            };
+            clock.of(call).await;
+        }));
+        let limit = Duration::from_secs(120);
+        assert!(tokio::time::timeout(limit, &mut work).await.is_err());
+        if gives_up {
+            check.gives_up();
+        }
+        drop(work);
+    }
+    let calls = traces::run_detail(dir.path(), "r1").unwrap().tool_calls;
+    let ends: Vec<_> = calls.iter().map(ended).collect();
+    let expected = [
+        ("failed", Some("timeout"), Some(120), 0),
+        ("stopped", None, Some(120), 0),
+    ];
+    assert_eq!(ends, expected);
+}

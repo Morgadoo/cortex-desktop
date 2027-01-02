@@ -71,7 +71,7 @@ pub struct ModelCall {
     pub estimate: f64,
     /// `ok`, `failed` or `stopped`.
     pub outcome: &'static str,
-    /// `busy`, `unreachable`, `broke_off` or `failed`.
+    /// `busy`, `unreachable`, `broke_off`, `timeout` or `failed`.
     pub error: Option<&'static str>,
 }
 
@@ -113,7 +113,7 @@ pub struct ToolCall {
     pub wait_ms: Option<u64>,
     /// `ok`, `failed`, `stopped` or `not_run`.
     pub outcome: &'static str,
-    /// `unavailable`, `refused`, `invalid`, `unreachable`, `unknown` or `failed`.
+    /// `unavailable`, `refused`, `invalid`, `unreachable`, `unknown`, `timeout` or `failed`.
     pub kind: Option<&'static str>,
     /// Of the text that the model gets.
     pub bytes: Option<u64>,

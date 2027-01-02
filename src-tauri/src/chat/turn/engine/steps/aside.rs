@@ -59,6 +59,7 @@ impl TurnSteps<'_> {
             reply = tokio::time::timeout(within, streamed) => reply,
         };
         let Ok(mut finished) = reply else {
+            attempt.gave_up();
             warn!("chat turn: a question beside the chat took too long");
             return None;
         };

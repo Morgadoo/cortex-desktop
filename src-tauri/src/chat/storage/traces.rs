@@ -66,7 +66,8 @@ pub(in crate::chat) fn spending(
     }
 }
 
-/// The record of one tool call, written once: when it ends, or as it was when Stop drops it.
+/// The record of one tool call, written once: when it ends, or as it was when Stop drops it or
+/// Cortex gives up on it.
 pub(in crate::chat) struct CallRecord<'a> {
     config_dir: &'a Path,
     /// `None`: nothing is recorded.
@@ -129,7 +130,14 @@ impl Drop for CallRecord<'_> {
     fn drop(&mut self) {
         let Some(run) = self.run.take() else { return };
         if self.call.outcome.is_empty() {
-            self.call.outcome = if self.begun() { "stopped" } else { "not_run" };
+            self.call.outcome = match self.clock.as_ref().is_some_and(Progress::given_up) {
+                _ if !self.begun() => "not_run",
+                true => "failed",
+                false => "stopped",
+            };
+            if self.call.outcome == "failed" {
+                self.call.kind = Some("timeout");
+            }
         }
         if let Some(clock) = &self.clock {
             let took = clock.took();

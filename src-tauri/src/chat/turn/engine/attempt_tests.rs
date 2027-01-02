@@ -1,10 +1,15 @@
 //! What a turn leaves in the traces of its model calls: each attempt by itself, what came between
 //! them, and every cost that its chat counts.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use rig_core::completion::Usage;
-use rig_core::test_utils::{mock_final, MockCompletionModel, MockStreamEvent, MockTurn};
+use rig_core::completion::{CompletionRequest, Usage};
+use rig_core::driver::{Exchange, Model, Opening, Transport};
+use rig_core::test_utils::{
+    mock_final, MockCompletionModel, MockRuntime, MockScript, MockStreamEvent, MockTurn,
+};
+use rig_core::wire::Wire;
 use serde_json::json;
 
 use super::steps::Attempt;
@@ -263,4 +268,89 @@ async fn a_summary_that_failed_is_in_its_turn() {
     let attempts: Vec<_> = runs[0].model_calls.iter().map(ended).collect();
     let expected = [("failed", Some("failed"), Some(0)), ("ok", None, Some(0))];
     assert_eq!(attempts, expected);
+}
+
+/// A service that answers `answers` times and then says nothing at all.
+#[derive(Clone)]
+struct FallsSilent {
+    script: MockRuntime,
+    answers: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Transport<MockScript> for FallsSilent {
+    fn send(
+        &self,
+        request: CompletionRequest,
+        exchange: Exchange,
+    ) -> Opening<<MockScript as Wire>::Frame> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let left = self
+            .answers
+            .try_update(SeqCst, SeqCst, |n| n.checked_sub(1));
+        match left {
+            Ok(_) => self.script.send(request, exchange),
+            Err(_) => Opening::new(std::future::pending()),
+        }
+    }
+}
+
+fn silent_after(turns: Vec<Vec<MockStreamEvent>>) -> DynModel<Completion> {
+    let answers = Arc::new(turns.len().into());
+    let script = MockCompletionModel::from_stream_turns(turns);
+    let transport = FallsSilent {
+        script: script.transport.clone(),
+        answers,
+    };
+    Model::new(script.wire.clone(), transport).erase()
+}
+
+/// Cortex gives up on a summary after two minutes. Nobody stopped it: the service failed.
+#[tokio::test(start_paused = true)]
+async fn a_summary_that_cortex_gives_up_on_has_failed() {
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let mut chat = full();
+    traces::start_run(dir, "r1", "chat-1", None, MODEL);
+    let ask = request("And now?", ApprovalMode::Auto);
+    let model = (&silent_after(vec![]), MODEL, ("r1", 0));
+    let done = compact_if_needed(&host, model, &mut chat, 128_000, dir, &ask, 0).await;
+    assert_eq!(done, Compaction::Failed);
+    let call = &traces::run_detail(dir, "r1").unwrap().model_calls[0];
+    assert_eq!(ended(call), ("failed", Some("timeout"), Some(0)));
+    assert_eq!((call.millis, call.counted), (120_000, None));
+    let since = Utc::now() - chrono::Duration::days(1);
+    let usage = traces::usage(dir, since);
+    let model = &usage.models[0];
+    assert_eq!((model.calls, model.failures, model.stopped), (1, 1, 0));
+    let kinds = traces::failure_kinds(dir, since);
+    assert_eq!(kinds, [(MODEL.into(), "timeout".into(), 1)]);
+}
+
+/// The same for a question beside the chat; the person's Stop during one is still a stop.
+#[tokio::test(start_paused = true)]
+async fn a_question_that_cortex_gives_up_on_has_failed_and_a_stopped_one_has_not() {
+    for stops in [false, true] {
+        let written = "I go on:[called tool canvas with {\"id\":\"a\"}]";
+        let plan = calls(builtins::UPDATE_PLAN, json!({ "steps": [] }));
+        let host = Arc::new(TestHost::new());
+        host.model(MODEL, silent_after(vec![plan, says(written)]));
+        let mut ask = request("Go on", ApprovalMode::Auto);
+        ask.max_steps = Some(2);
+        let stop = async {
+            if stops {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                assert!(host.state.cancel("chat-1"));
+            }
+        };
+        let (outcome, ()) = tokio::join!(run(&host, &ask), stop);
+        outcome.unwrap();
+        let runs = traced(&host);
+        let last = runs[0].model_calls.last().unwrap();
+        let expected = match stops {
+            false => ("failed", Some("timeout"), Some(0)),
+            true => ("stopped", None, Some(0)),
+        };
+        assert_eq!(runs[0].model_calls.len(), 3);
+        assert_eq!(ended(last), expected);
+    }
 }

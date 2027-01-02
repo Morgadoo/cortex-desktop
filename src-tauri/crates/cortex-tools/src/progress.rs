@@ -83,6 +83,17 @@ impl Progress {
         self.0.error.get().copied()
     }
 
+    /// Cortex waited as long as it waits for this call and those made in it, and lets go of them.
+    pub fn gives_up(&self) {
+        let _ = self.0.error.set("timeout");
+    }
+
+    /// Whether it, or a call above it, was given up on ([`Self::gives_up`]).
+    pub fn given_up(&self) -> bool {
+        let above = || self.0.above.as_ref().is_some_and(Self::given_up);
+        self.error() == Some("timeout") || above()
+    }
+
     /// Its times until now. Waits at the same moment count once.
     pub fn took(&self) -> Took {
         let now = Instant::now();

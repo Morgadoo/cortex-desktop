@@ -117,8 +117,9 @@ pub(super) async fn compact_if_needed(
         stream.finish().await
     })
     .await;
-    if let Ok(finished) = &mut reply {
-        conversation.usage.estimated_cost += attempt.end(finished);
+    match &mut reply {
+        Ok(finished) => conversation.usage.estimated_cost += attempt.end(finished),
+        Err(_) => attempt.gave_up(),
     }
     // Paid for, whether or not it wrote one. It says nothing of how full the chat is.
     if let Ok(Ok(response)) = &reply {
