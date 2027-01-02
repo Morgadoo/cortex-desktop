@@ -47,10 +47,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
         with:
           toolchain: stable
+      # Not in a release, which holds only what its own run downloaded and checked.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.package_list_made }}
         with:
           workspaces: src-tauri
           key: flatpak
+      - name: The speech libraries, checked
+        run: |
+          scripts/fetch-sherpa-libs.sh
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$GITHUB_WORKSPACE/src-tauri/target/prebuilt" >> "$GITHUB_ENV"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22

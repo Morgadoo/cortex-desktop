@@ -81,6 +81,11 @@ release whose version did not change is one no installed copy would take.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
 
+A release uses no saved Rust build, and checks what the build would otherwise download unchecked:
+`scripts/fetch-sherpa-libs.sh` pins the speech libraries, and `scripts/fetch-appimage-tools.sh` the
+programs that make the AppImage. Each stops when `Cargo.lock` or `package-lock.json` has another version
+than the one it pins. Every action is named by its full commit, which `scripts/test_workflows.py` checks.
+
 The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
 "Release dependencies" workflow also runs, on the same runner image, before compiling the speech
 engine, on pull requests that change it, `release.yml` or `src-tauri/Cargo.toml`.

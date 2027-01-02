@@ -117,10 +117,7 @@ jobs:
         run: |
           rustup toolchain install --profile minimal
           rustup target add ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
+      # No Rust cache: a release holds only what this run downloaded and checked.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -133,6 +130,16 @@ jobs:
       - name: llama-server for the packages
         shell: bash
         run: node scripts/fetch-llama-server.mjs --target ${{ matrix.target }}
+      - name: The speech libraries, checked
+        shell: bash
+        run: |
+          scripts/fetch-sherpa-libs.sh ${{ matrix.target }}
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$GITHUB_WORKSPACE/src-tauri/target/prebuilt" >> "$GITHUB_ENV"
+      - name: The programs that make the AppImage, checked
+        if: runner.os == 'Linux'
+        run: |
+          runtime=$(scripts/fetch-appimage-tools.sh)
+          echo "LDAI_RUNTIME_FILE=$runtime" >> "$GITHUB_ENV"
       - name: The list of reported packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
