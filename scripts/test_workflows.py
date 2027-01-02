@@ -66,6 +66,15 @@ class Workflows(unittest.TestCase):
                     self.assertNotRegex(job, r"cargo |tauri build|npm run|contents: write")
         self.assertEqual(holders, [("release.yml", "sign")])
 
+    def test_a_candidate_checks_the_downloads_that_a_release_checks(self):
+        checked = {}
+        for name in ("release.yml", "smoke.yml"):
+            before = (ROOT / ".github/workflows" / name).read_text().split("npx tauri build")[0]
+            checked[name] = re.findall(r"^ .*?(scripts/fetch-[\w-]+\.(?:sh|mjs))", before, re.M)
+            self.assertNotIn("rust-cache@", before, f"{name}: a saved build can hold what nothing checked")
+        self.assertIn("scripts/fetch-sherpa-libs.sh", checked["release.yml"])
+        self.assertEqual(checked["smoke.yml"], checked["release.yml"])
+
     def test_all_checks_waits_for_every_job_and_always_runs(self):
         job = CI.split("\n  all-checks:\n")[1]
         self.assertEqual(re.search(r"needs: \[(.*)\]", job)[1].split(", "), [j for j in JOBS if j != "all-checks"])

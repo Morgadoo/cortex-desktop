@@ -41,11 +41,11 @@
 .task-badge.review{color:var(--success);background:color-mix(in srgb,var(--success) 14%,transparent)}
 .task-badge.queued{color:var(--text-secondary);background:transparent;border-color:var(--border-strong)}
 /* The Código sidebar (shell/code-list.ts): repositories that fold, tasks with their badges. */
-.code-repo-row{width:100%;border:0;background:none;font:inherit;color:var(--text);text-align:left;cursor:pointer;font-weight:var(--fw-semibold)}
+.code-repo-row{width:100%;border:0;background:none;font:inherit;color:var(--text);text-align:start;cursor:pointer;font-weight:var(--fw-semibold)}
 .code-repo-count{flex:none;margin-left:auto;min-width:18px;padding:0 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text-secondary) 14%,transparent);color:var(--text-secondary);font-size:var(--fs-2xs);text-align:center}
 .code-task-row .conv-title{min-width:0}
-.code-archived-row{padding-left:34px}
-.sidebar-empty.nested{padding-left:34px}
+.code-archived-row{padding-inline-start:34px}
+.sidebar-empty.nested{padding-inline-start:34px}
 /* A queued task's chat: where it is in the queue (chat/code-status.ts → queueNotice). */
 .task-queued{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-secondary);font-size:var(--fs-sm)}
 /* A task run by an external agent: which one, above its chat's message box (chat/task-agent.ts). */
