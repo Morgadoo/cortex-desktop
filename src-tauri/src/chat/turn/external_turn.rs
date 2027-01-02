@@ -19,7 +19,7 @@ use crate::chat::acp::{self, AcpAgent};
 use crate::chat::agent_cli::{self, Cli};
 use crate::chat::agent_process::{self, profile, Resume, RunOutcome, RunSpec};
 use crate::chat::code::{self, CodeTask, TaskState};
-use crate::chat::engine::ChatEvent;
+use crate::chat::engine::{ChatEvent, TurnRequest};
 use crate::chat::error::ChatError;
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation};
@@ -155,7 +155,7 @@ pub(in crate::chat) async fn run(
     host: &Arc<dyn Host>,
     config_dir: &Path,
     mut conversation: Conversation,
-    request: &crate::chat::engine::TurnRequest,
+    request: &TurnRequest,
     agent: External,
     mut cancel: watch::Receiver<bool>,
 ) -> Result<bool, ChatError> {
@@ -198,8 +198,6 @@ pub(in crate::chat) async fn run(
     }
 
     let mut text = String::new();
-    let nobody =
-        !host.can_answer() || (request.approval.unattended() && !host.waits_for_approval(&id));
     let ran = match &agent {
         External::Acp(a) => {
             let auth_cancel = cancel.clone();
@@ -239,18 +237,10 @@ pub(in crate::chat) async fn run(
                     };
                     host.emit(event);
                 },
-                |params| {
-                    permit_until_cancelled(
-                        host,
-                        config_dir,
-                        &id,
-                        a,
-                        params,
-                        nobody,
-                        auth_cancel.clone(),
-                    )
+                |asked| {
+                    permit_until_cancelled(host, config_dir, request, a, asked, auth_cancel.clone())
                 },
-                |methods| sign_in(host, &id, &a.name, methods, nobody, auth_cancel.clone()),
+                |methods| sign_in(host, request, &a.name, methods, auth_cancel.clone()),
                 cancel.clone(),
             );
             drive_acp(drive, &mut cancel).await
@@ -422,15 +412,21 @@ impl Drop for SignInQuestion<'_> {
     }
 }
 
+/// Whether nobody can answer the program's questions in this turn.
+fn nobody(host: &Arc<dyn Host>, request: &TurnRequest) -> bool {
+    let waits = || host.waits_for_approval(&request.conversation_id);
+    !host.can_answer() || (request.approval.unattended() && !waits())
+}
+
 async fn sign_in(
     host: &Arc<dyn Host>,
-    id: &str,
+    request: &TurnRequest,
     name: &str,
     options: Vec<String>,
-    nobody: bool,
     mut cancel: watch::Receiver<bool>,
 ) -> Option<usize> {
-    if nobody || *cancel.borrow() {
+    let id = request.conversation_id.as_str();
+    if nobody(host, request) || *cancel.borrow() {
         return None;
     }
     let question = SignInQuestion {
@@ -457,16 +453,16 @@ async fn sign_in(
 async fn permit_until_cancelled(
     host: &Arc<dyn Host>,
     dir: &Path,
-    chat: &str,
+    request: &TurnRequest,
     agent: &AcpAgent,
     params: Value,
-    nobody: bool,
     mut cancel: watch::Receiver<bool>,
 ) -> ApprovalDecision {
     if *cancel.borrow() {
         return ApprovalDecision::Deny;
     }
-    let decision = permit(host, dir, chat, agent, params, nobody);
+    let chat = &request.conversation_id;
+    let decision = permit(host, dir, chat, agent, params, nobody(host, request));
     agent_process::unless_cancelled(&mut cancel, decision)
         .await
         .unwrap_or(ApprovalDecision::Deny)

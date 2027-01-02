@@ -2,7 +2,6 @@
 
 use super::stopped::Made;
 use super::*;
-use crate::chat::scheduled_runs::FILE_NOT_WRITTEN;
 use crate::tools::connectors::bash;
 use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
 use futures::future::BoxFuture;
@@ -10,6 +9,7 @@ use futures::future::BoxFuture;
 mod background;
 mod outside;
 mod private;
+pub(super) use outside::IN_A_DOCUMENT;
 use private::PRIVATE_NOTES;
 pub(super) use private::READ_CONFIDENTIAL;
 #[cfg(test)]
@@ -147,14 +147,6 @@ where
     }
     outcome
 }
-
-/// What the model can still do with the text of a file that it may not write with nobody there.
-pub(super) const IN_A_DOCUMENT: &str =
-    " Do not lose the work: a document in Cortex needs no approval. Save \
-    what you would have written with the `canvas` tool, with `kind` \"document\", and say in your \
-    answer that the file was not written and the title of the document that has the text.";
-const IN_THE_ANSWER: &str = " Do not lose the work: put what you would have written in your \
-    answer, and say there that the file was not written.";
 
 /// What one tool call needs to run, shared by the calls of a step.
 pub(super) struct Runner<'a> {
@@ -426,14 +418,7 @@ impl Runner<'_> {
         let opinions = self.opinions(&tool.name, input);
         let mut done =
             tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await;
-        if done.is_error && done.text == FILE_NOT_WRITTEN {
-            let has = self.offered.iter().any(|t| t.name == builtins::CANVAS);
-            let asks = |a: &agents::Agent| agents::asks_first(a, builtins::CANVAS);
-            done.text += match has && !self.agent.is_some_and(asks) {
-                true => IN_A_DOCUMENT,
-                false => IN_THE_ANSWER,
-            };
-        }
+        self.say_where_else(&mut done);
         self.note_private(tool, input, &done);
         done
     }

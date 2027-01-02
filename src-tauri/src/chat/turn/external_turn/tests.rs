@@ -236,16 +236,8 @@ async fn cancelled_acp_never_starts_an_exchange_or_opens_a_permission_card() {
         args: vec![],
         detected: false,
     };
-    let decision = super::permit_until_cancelled(
-        &host,
-        test.dir.path(),
-        "chat",
-        &agent,
-        Value::Null,
-        false,
-        rx,
-    )
-    .await;
+    let (asked, dir) = (in_chat("chat"), test.dir.path());
+    let decision = super::permit_until_cancelled(&host, dir, &asked, &agent, Value::Null, rx).await;
     assert_eq!(decision, crate::tools::registry::ApprovalDecision::Deny);
     assert!(test.approvals.lock().unwrap().is_empty());
 }
@@ -298,7 +290,8 @@ async fn dropping_a_stalled_sign_in_closes_its_question() {
     let test = Arc::new(TestHost::new());
     let host: Arc<dyn Host> = test.clone();
     let (_tx, rx) = tokio::sync::watch::channel(false);
-    let sign_in = super::sign_in(&host, "chat", "Fake", vec!["Browser".into()], false, rx);
+    let asked = in_chat("chat");
+    let sign_in = super::sign_in(&host, &asked, "Fake", vec!["Browser".into()], rx);
     assert!(
         tokio::time::timeout(std::time::Duration::from_secs(1), sign_in)
             .await
@@ -651,6 +644,29 @@ async fn grants_do_not_cross_agents_chats_or_inputs() {
         super::permit(&host, dir, "chat", &agent, action("a"), false).await,
         Deny
     );
+}
+
+fn in_chat(id: &str) -> TurnRequest {
+    TurnRequest {
+        conversation_id: id.into(),
+        ..TurnRequest::default()
+    }
+}
+
+/// A program that wants a sign-in does not wait for one in a run that nobody watches.
+#[tokio::test(start_paused = true)]
+async fn a_sign_in_is_not_asked_when_nobody_is_there() {
+    let test = Arc::new(TestHost::new());
+    let host: Arc<dyn Host> = test.clone();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let asked = TurnRequest {
+        approval: crate::chat::tools::ApprovalMode::Autonomous,
+        ..in_chat("chat")
+    };
+    let sign_in = super::sign_in(&host, &asked, "Fake", vec!["Browser".into()], rx);
+    let waited = std::time::Duration::from_secs(1);
+    assert_eq!(tokio::time::timeout(waited, sign_in).await, Ok(None));
+    assert!(test.events.lock().unwrap().is_empty(), "no question");
 }
 
 /// Where nobody can answer, a program's question is answered at once and shows no card.

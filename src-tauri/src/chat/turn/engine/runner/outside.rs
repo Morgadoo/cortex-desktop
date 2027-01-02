@@ -6,12 +6,35 @@ use cortex_tools::exposure::{FOUND_SHARED, FOUND_WEB};
 use rig_core::completion::message::{AssistantContent, Message};
 
 use super::*;
+use crate::chat::scheduled_runs::FILE_NOT_WRITTEN;
 use crate::chat::webpage::{BROWSER_ACT, BROWSER_VIEW};
 
 /// Connectors whose results are the chat's own: what its commands print, and the user's files.
 const OWN: &[&str] = &["bash", "terminal", "filesystem", "echo"];
 
+/// What the model can still do with the text of a file that it may not write with nobody there.
+pub(in crate::chat::turn::engine) const IN_A_DOCUMENT: &str =
+    " Do not lose the work: a document in Cortex needs no approval. Save \
+    what you would have written with the `canvas` tool, with `kind` \"document\", and say in your \
+    answer that the file was not written and the title of the document that has the text.";
+const IN_THE_ANSWER: &str = " Do not lose the work: put what you would have written in your \
+    answer, and say there that the file was not written.";
+
 impl Runner<'_> {
+    /// Adds to the refusal of a file that nobody could approve where its text can go: a document,
+    /// where the run has the canvas and may use it without a yes.
+    pub(super) fn say_where_else(&self, done: &mut tools::Outcome) {
+        if !done.is_error || done.text != FILE_NOT_WRITTEN {
+            return;
+        }
+        let has = self.offered.iter().any(|t| t.name == builtins::CANVAS);
+        let asks = |a: &agents::Agent| agents::asks_first(a, builtins::CANVAS);
+        done.text += match has && !self.agent.is_some_and(asks) {
+            true => IN_A_DOCUMENT,
+            false => IN_THE_ANSWER,
+        };
+    }
+
     /// Counts what `outcome` of the engine's tool `name` brought. The browser's pages are counted
     /// where they are recorded. `origin`: the call whose saved output `read_tool_output` reads.
     pub(super) fn count_outside(

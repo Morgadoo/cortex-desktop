@@ -135,7 +135,8 @@ const LEFT_OUT: Record<StepLeftOut, string> = {
   service: 'It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   delete: 'It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   afterReading: 'It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.',
-  fileAfterReading: 'It did not change a file, because it had read pages or messages and nobody was there to approve it. If it saved the text as a document in Cortex, its answer says which. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  fileAfterReading:
+    'It did not change a file, because it had read pages or messages and nobody was there to approve it. If it saved the text as a document in Cortex, its answer says which. Choose “Pause and notify me” in the routine to approve it while it runs.',
   protected: 'It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.',
   website: 'It did not act on a website: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it.',
   isolation: 'It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
