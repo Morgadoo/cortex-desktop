@@ -2,6 +2,10 @@
  * "Delete all chats…" and "Recently deleted" (Settings → Privacy & permissions). Every chat goes
  * the way one goes from its own menu: to the bin, for 30 days, with Undo.
  */
+import { saveDraft } from '../chat/drafts';
+import { clearHistory, refreshHistory } from '../chat/history';
+import { setQueue } from '../chat/queue';
+import { reviewStore } from '../chat/review-diff';
 import { refreshConversations } from '../chat/send';
 import { api } from '../core/api';
 import { invoke, reported } from '../core/call';
@@ -38,6 +42,16 @@ async function restore(ids: readonly string[]) {
   else toast(plural(done.length, { one: '{0} chat restored.', other: '{0} chats restored.' }));
 }
 
+/** What was written for chats that are gone for good and not sent goes too. */
+function forget(ids: string[]) {
+  void refreshHistory();
+  for (const id of ids) {
+    saveDraft(id, '');
+    setQueue(id, []);
+    reviewStore.clear(id);
+  }
+}
+
 export function deleteAllButton(): HTMLButtonElement {
   const el = button({
     variant: 'danger',
@@ -55,6 +69,7 @@ export function deleteAllButton(): HTMLButtonElement {
       [
         'Archived chats and those of your projects and agents are included. A reply being written stops.',
         'They stay in Recently deleted for 30 days, where you can put them back. Projects, agents, libraries and the folders of code tasks are not touched.',
+        'The messages you typed are no longer offered in the message box, also if you put the chats back.',
       ],
       'Delete chats'
     );
@@ -62,6 +77,7 @@ export function deleteAllButton(): HTMLButtonElement {
     el.disabled = true;
     const { done, failed } = await eachChat(ids, (id) => invoke('chat_delete_conversation', { id }));
     if (state.view.kind === 'chat' && done.includes(state.view.id)) navigate({ kind: 'home' });
+    if (done.length) await clearHistory().catch(() => undefined);
     await refresh();
     if (failed.length) toast(plural(failed.length, { one: '{0} chat could not be deleted. The others are in Recently deleted.', other: '{0} chats could not be deleted. The others are in Recently deleted.' }), 'error');
     else undoToast(plural(done.length, { one: '{0} chat deleted.', other: '{0} chats deleted.' }), () => void restore(done), UNDO_MS);
@@ -112,6 +128,7 @@ export function recentlyDeletedCard(): HTMLElement {
                   label: 'Delete now',
                   onClick: async () => {
                     await api.deleteForever(t.id);
+                    forget([t.id]);
                     void render();
                   },
                 })
@@ -128,6 +145,7 @@ export function recentlyDeletedCard(): HTMLElement {
                 onClick: async () => {
                   if (!(await confirmDialog('Empty the bin?', 'The chats here are deleted for good.', 'Empty the bin'))) return;
                   await api.deleteForever(null);
+                  forget(trash.map((t) => t.id));
                   void render();
                 },
               })

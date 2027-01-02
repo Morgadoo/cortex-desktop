@@ -319,6 +319,8 @@ export const api = {
 
   tasks: () => call<Task[]>('chat_list_tasks'),
   saveTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task }),
+  /** Only for the routine's editor, where the person sees the instructions that are saved. */
+  saveEditedTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task, own: true }),
   deleteTask: (id: string) => call<Task[]>('chat_delete_task', { id }),
   runTask: (id: string) => call<void>('chat_run_task', { id }),
 

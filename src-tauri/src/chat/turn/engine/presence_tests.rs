@@ -115,7 +115,7 @@ async fn a_routine_commits_and_leaves_the_push_to_the_person() {
     // The same where a later step worked, so that the steps alone would call it a clean run.
     for problem in [steps, None] {
         assert_eq!(
-            with_left_out(problem, &left_out),
+            with_left_out(problem, &left_out, &chat.messages),
             Some(RunProblem::LeftOut {
                 step: StepLeftOut::Publish,
                 failed: true

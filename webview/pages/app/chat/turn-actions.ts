@@ -11,7 +11,7 @@ import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay'
 import { sentLabel } from '../core/clock';
 import { approvalNow, changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
-import { hostOf, siteIcon } from '../ui/favicon';
+import { hostOf, pageOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
 import { iconButton, modalHeader } from '../ui/ui';
 import { showAdvanced } from '../core/prefs';
@@ -35,6 +35,7 @@ import { host, resultRows, stepDurations, textOf, renderParts } from './transcri
 import { routePill } from './route-pill';
 import { failedSearches, nothingRead, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
+import { sourceSites } from './source-sites';
 import { scrollBehavior, showCopied } from '../ui/motion';
 import { dateTime } from '../core/locale';
 
@@ -269,7 +270,7 @@ function openTranslate(anchor: HTMLElement, turn: Turn, conversationId: string) 
       clear(
         box,
         h('div', { class: 'translation-head' }, icon('globe', 14), language, h('span', { class: 'spacer' }), h('button', { class: 'link-btn', on: { click: () => box.remove() } }, 'Hide')),
-        h('div', { class: 'markdown' }, markdown(text))
+        h('div', { class: 'markdown' }, markdown(text, { sources: () => sourceSites(turn.parts) }))
       );
     } catch {
       box.remove();
@@ -470,12 +471,16 @@ export interface Source {
   snippet: string;
   /** Linked in the answer or read; false for search results it did not use (Onyx's "found"). */
   cited: boolean;
+  /** The reply got something from its site, and from this very page: what may be asked for the icon and the preview. */
+  site: boolean;
+  page: boolean;
 }
 
-/** What an answer drew on: the pages it links to, then any it opened; search hits when it cites none. */
+/** What an answer drew on: the pages it links to that a tool gave it, then any it opened; search hits when it cites none. */
 export function sourcesOf(parts: Part[]): Source[] {
   if (nothingRead(parts)) return [];
   const found = new Map<string, Source>();
+  const sites = sourceSites(parts);
   // What the searches said about each page, for the Sources panel.
   const snippets = new Map<string, { title: string; snippet: string }>();
   for (const part of parts) {
@@ -493,15 +498,17 @@ export function sourcesOf(parts: Part[]): Source[] {
     if (/(^|\.)(duckduckgo\.com|bing\.com|search\.brave\.com)$/.test(hostOf(url)) || /google\.[a-z.]+\/search/.test(url)) return;
     const key = url.replace(/\/$/, '');
     const known = snippets.get(key);
-    if (!found.has(key)) found.set(key, { url, title: known?.title || title || host(url), snippet: known?.snippet ?? '', cited });
+    if (!found.has(key)) found.set(key, { url, title: known?.title || title || host(url), snippet: known?.snippet ?? '', cited, site: sites.has(hostOf(url)), page: sites.has(pageOf(url)) });
   };
+  // A worker's report and a connector name pages too; those are listed, and not asked for anything.
+  const given = (url: string) => sites.has(pageOf(url)) || parts.some((p) => p.kind === 'tool' && !p.isError && p.output?.includes(url));
   for (const part of parts) {
     if (part.kind === 'text') {
-      for (const m of part.text.matchAll(/\[([^\]]{1,120})\]\((https?:[^)\s]+)\)/g)) add(m[2]!, m[1]!);
+      for (const m of part.text.matchAll(/\[([^\]]{1,120})\]\((https?:[^)\s]+)\)/g)) if (given(m[2]!)) add(m[2]!, m[1]!);
     }
   }
   for (const part of parts) {
-    if (part.kind === 'tool' && part.name.startsWith('browser__') && typeof part.arguments.url === 'string') {
+    if (part.kind === 'tool' && part.name.startsWith('browser__') && !part.isError && typeof part.arguments.url === 'string') {
       add(part.arguments.url, resultRows(part)?.rows[0]?.title ?? '');
     }
   }
@@ -530,7 +537,7 @@ function renderSources(all: Source[], wikipedia: boolean): HTMLElement | null {
     h(
       'span',
       { class: 'source-dots' },
-      distinct.slice(0, 3).map((s) => siteIcon(s.url, 'source-dot'))
+      distinct.slice(0, 3).map((s) => siteIcon(s.url, s.site, 'source-dot'))
     )
   );
   chip.addEventListener('click', () => openSourcesPanel(all));

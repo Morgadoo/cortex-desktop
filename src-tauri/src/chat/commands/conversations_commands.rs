@@ -1,6 +1,7 @@
 //! Conversations: listing, sending, steering, editing, rating, an answer widget's state, branching, deleting exchanges, the trash, and completing the message being typed.
 
 use super::*;
+use crate::chat::typed;
 
 #[tauri::command]
 pub(crate) async fn chat_suggest_card(
@@ -752,6 +753,29 @@ pub fn chat_delete_exchanges(
 pub fn chat_delete_forever(app: AppHandle, id: Option<String>) -> Result<(), String> {
     let dir = config_dir(&app)?;
     crate::chat::kept_here::delete_chats_forever(&dir, id.as_deref()).map_err(String::from)
+}
+
+/// The messages typed before, newest first, once those just `sent` (each with its chat) and the
+/// `old` ones that an earlier Cortex kept in the window are saved.
+#[tauri::command]
+pub async fn chat_typed(
+    app: AppHandle,
+    sent: Vec<(String, String)>,
+    old: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app)?;
+    let work = move || {
+        typed::take_over(&dir, old)?;
+        typed::add(&dir, sent)?;
+        typed::offered(&dir)
+    };
+    let list = tokio::task::spawn_blocking(work).await;
+    list.map_err(|e| e.to_string())?.map_err(String::from)
+}
+
+#[tauri::command]
+pub fn chat_clear_typed(app: AppHandle) -> Result<(), String> {
+    typed::clear(&config_dir(&app)?).map_err(String::from)
 }
 
 #[cfg(test)]

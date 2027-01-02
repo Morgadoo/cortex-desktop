@@ -75,7 +75,7 @@ version inside the files themselves, which must equal the manifest's.
 |---|---|---|---|---|
 | `settings` | `settings.json`, `accounts/<id>/settings.json`, `diagnostics.json`, `reset-pending`, `chat/dictation.json`, `chat/browser.json` | `settings.rs`, `reporting.rs`, `reset.rs`, `dictation.rs`, `inapp_browser.rs` | 1 | — |
 | `connections` | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/`, `proton_mail.json` | `tools/` | 1 | — |
-| `conversations` | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `project-folders.json`, `instructions.json`, `sync.json`, `sync-state.json`, `sync-kept/` | `cortex-store::store`, `storage/` | 2 | each conversation's `schema` (2; older ones are upgraded when read) |
+| `conversations` | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `project-folders.json`, `instructions.json`, `sync.json`, `sync-state.json`, `sync-kept/`, `message-box/history.json` (the last 300 messages typed, each with the chats it was sent in; a folder of its own, so that the daily copies do not take it; not synced) | `cortex-store::store`, `storage/`, `grounding/typed.rs` | 2 | each conversation's `schema` (2; older ones are upgraded when read) |
 | `library` | `chat/memories.json`, `knowledge.json`, `canvases/confidential-memories.json`, `canvases/confidential-knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `wikipedia-wait.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 2 | Memory revisions in `previous`; missing sources become `unknown`. |
 | `automation` | `chat/agents.json`, `agents/`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json`, `code-tasks.json`, `agent-routing.json`, `repos/`, `skills/` (root) | `automation/`, `toolkit/code/` | 1 | — |
 | `toolkit` | `chat/sandbox/`, `sandbox-runs/` (what a run that goes on put there; the names as hashes), `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json`, `agent-envs/`, `hooks.json`, `tool-outputs/`, `vault.json`, `audio.json` | `toolkit/`, `turn/`, `storage/vault.rs`, `multimedia/` | 1 | — |
@@ -93,6 +93,10 @@ this computer and is not synced; it wins. Without a choice there, `enabled: fals
 matter of the skill's `SKILL.md`, which is synced, makes it start off. The skill that an import set
 aside carries that line, so it starts off on every computer, and turning it on counts on that one. A
 Cortex from before this line ignores it.
+
+A routine in `chat/tasks.json` may have `savedByPerson`, true while its instructions are as the person
+saved them in the editor. A file without it does not say, which counts as not saved there, so it needs
+no step. Cortex from before this line ignores it.
 
 A tool in `chat/script-tools/` may have `unchecked`: earlier tests that no signature vouches for. A file
 without it has none, so it needs no step.
