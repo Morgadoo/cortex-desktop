@@ -444,13 +444,14 @@ pub async fn chat_export_all(app: AppHandle) -> Result<Option<String>, String> {
             continue;
         };
         let name = format!(
-            "{} {}.md",
+            "{} {}",
             summary.updated_at.format("%Y-%m-%d"),
             sanitize_file_name(&summary.title)
         );
         let text =
             conversation_markdown(&conversation, &crate::chat::ui_language::shown_text(&dir));
-        crate::chat::at_rest::write(markdown.join(name), text).map_err(|e| e.to_string())?;
+        crate::chat::at_rest::write(free_name(&markdown, &name, &summary.id), text)
+            .map_err(|e| e.to_string())?;
         count += 1;
     }
     export_data(&dir, &out.join("data"))?;
@@ -458,6 +459,15 @@ pub async fn chat_export_all(app: AppHandle) -> Result<Option<String>, String> {
         "Exported {count} conversations to {}",
         out.display()
     )))
+}
+
+/// Two chats can have the same day and title: the second file has its chat's id in the name too.
+fn free_name(folder: &std::path::Path, name: &str, id: &str) -> std::path::PathBuf {
+    let path = folder.join(format!("{name}.md"));
+    if path.exists() {
+        return folder.join(format!("{name} {id}.md"));
+    }
+    path
 }
 
 /// Saves a conversation the page rendered as one self-contained web page, to share.
@@ -485,4 +495,21 @@ pub async fn chat_save_shared_page(
     let path = path.into_path().map_err(|e| e.to_string())?;
     crate::chat::at_rest::write(path.with_extension("html"), html).map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::free_name;
+
+    #[test]
+    fn two_chats_of_one_day_and_title_are_two_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for id in ["a", "b", "c"] {
+            std::fs::write(free_name(dir.path(), "2027-01-02 Trip", id), id).unwrap();
+        }
+        for (file, id) in [("", "a"), (" b", "b"), (" c", "c")] {
+            let path = dir.path().join(format!("2027-01-02 Trip{file}.md"));
+            assert_eq!(std::fs::read_to_string(path).unwrap(), id);
+        }
+    }
 }

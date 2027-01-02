@@ -782,7 +782,7 @@
  "To hear about new versions, turn on “Check for updates automatically” in Settings → Updates.": "Para saberes de versões novas, liga «Procurar atualizações automaticamente» em Definições → Atualizações.",
  "Updates for Cortex": "Atualizações do Cortex",
  "Open the releases page": "Abrir a página das versões",
- "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.": "Exportar todos os chats como Markdown, além de uma cópia dos teus projetos, agentes, tarefas, conhecimento, competências e bibliotecas.",
+ "Export every chat as Markdown, with a copy of your projects, agents, tasks, knowledge, skills and libraries, of the backups and the trash, and of the sign-ins in your agents’ browsers. Not included: what is in your system’s keychain, your connections, some settings, downloaded models and restore points. The copy is not encrypted: keep it somewhere safe.": "Exporta todos os chats como Markdown, com uma cópia dos teus projetos, agentes, tarefas, conhecimento, competências e bibliotecas, das cópias de segurança e do lixo, e das sessões iniciadas nos navegadores dos teus agentes. Não inclui: o que está no porta-chaves do sistema, as tuas ligações, algumas definições, os modelos descarregados e os pontos de restauro. A cópia não está encriptada: guarda-a num sítio seguro.",
  "Export this chat as Markdown": "Exportar este chat como Markdown",
  "Extra models": "Modelos extra",
  "Fact": "Facto",
