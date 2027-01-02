@@ -79,7 +79,7 @@ pub(in crate::chat) struct CallRecord<'a> {
 
 impl<'a> CallRecord<'a> {
     /// Of the call that `clock` follows.
-    pub fn open(
+    pub(in crate::chat) fn open(
         config_dir: &'a Path,
         run: Option<String>,
         tool: &str,
@@ -98,17 +98,17 @@ impl<'a> CallRecord<'a> {
         }
     }
 
-    pub fn nested(&mut self, nested: bool) {
+    pub(in crate::chat) fn nested(&mut self, nested: bool) {
         self.call.nested = nested;
     }
 
     /// Whether the call was let through. True where nothing followed it.
-    pub fn begun(&self) -> bool {
+    pub(in crate::chat) fn begun(&self) -> bool {
         self.clock.as_ref().is_none_or(Progress::begun)
     }
 
     /// The call ended with `text` for the model.
-    pub fn end(mut self, text: &str, is_error: bool) {
+    pub(in crate::chat) fn end(mut self, text: &str, is_error: bool) {
         self.call.bytes = Some(text.len() as u64);
         self.call.kind = (self.clock.as_ref())
             .and_then(Progress::error)

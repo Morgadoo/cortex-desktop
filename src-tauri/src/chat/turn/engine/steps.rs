@@ -6,8 +6,8 @@ use crate::chat::error::ChatError;
 mod aside;
 mod call;
 use call::{
-    count_broken, keep_reply, keep_streamed, record_end, reply_of, sent_out, tell_usage,
-    window_after,
+    calls_in, count_broken, filter_from_now, keep_reply, keep_streamed, record_end, reply_of,
+    sent_out, tell_usage, window_after,
 };
 mod loops;
 mod pages;
@@ -361,17 +361,32 @@ fn still_open(
     Err(crate::chat::connect::PRIVATE_CHAT.into())
 }
 
-/// Puts `call` through the personal-data filter when it was turned on after the call was made.
-fn filter_from_now(
-    config_dir: &std::path::Path,
-    model_ref: &str,
-    call: &mut CompletionRequest,
-    redactions: &mut privacy::Redactions,
-    filter: &mut bool,
-) {
-    if !*filter && privacy::applies(config_dir, model_ref, None) {
-        *redactions = privacy::filter(config_dir, model_ref, call, true);
-        *filter = true;
+impl TurnSteps<'_> {
+    async fn finish_step(
+        &mut self,
+        step: usize,
+        last: bool,
+        response: &rig_core::completion::CompletionResponse,
+        estimate: f64,
+        thought_ms: Option<u32>,
+        call: &CompletionRequest,
+    ) -> Result<Reply, String> {
+        let (message, calls) = reply_of(response, self.filter, &self.redactions);
+        self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
+            .await;
+        super::widget_gate::prepare_calls(&mut self.conversation, &calls);
+        let replied = keep_reply(&mut self.conversation, message, thought_ms);
+        let cut = response.finish_reason() == Some(FinishReason::Length);
+        if calls.is_empty() && replied && self.takes_back_call(last, cut, call).await {
+            return self.save().map(|()| Reply::Answered);
+        }
+        let calls = self.or_keep_page(calls, !last && replied, cut).await;
+        if calls.is_empty() {
+            return self.answered(step, last, cut, replied).await;
+        }
+        info!("chat step {step}: {} tool call(s)", calls.len());
+        self.calls = calls;
+        self.save().map(|()| Reply::CalledTools)
     }
 }
 
@@ -567,23 +582,8 @@ impl Steps for TurnSteps<'_> {
                 return Ok(Reply::Cancelled);
             }
         };
-        let (message, calls) = reply_of(&response, *filter, redactions);
-        self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
-            .await;
-        super::widget_gate::prepare_calls(&mut self.conversation, &calls);
-        let replied = keep_reply(&mut self.conversation, message, thought_ms);
-
-        let cut = response.finish_reason() == Some(FinishReason::Length);
-        if calls.is_empty() && replied && self.takes_back_call(last, cut, &call).await {
-            return self.save().map(|()| Reply::Answered);
-        }
-        let calls = self.or_keep_page(calls, !last && replied, cut).await;
-        if calls.is_empty() {
-            return self.answered(step, last, cut, replied).await;
-        }
-        info!("chat step {step}: {} tool call(s)", calls.len());
-        self.calls = calls;
-        self.save().map(|()| Reply::CalledTools)
+        self.finish_step(step, last, &response, estimate, thought_ms, &call)
+            .await
     }
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
@@ -736,24 +736,6 @@ fn note_fallback(
     };
     let text = format!("{why}. The reply is continuing with {label}.");
     note(host, id, conversation, text);
-}
-
-/// The tool calls in an assistant message; `None` for any other message.
-fn calls_in(message: &Message) -> Option<Vec<ToolCall>> {
-    let Message::Assistant(a) = message else {
-        return None;
-    };
-    Some(
-        a.content
-            .iter()
-            .filter_map(|c| match c {
-                rig_core::completion::message::AssistantContent::ToolCall(call) => {
-                    Some(call.clone())
-                }
-                _ => None,
-            })
-            .collect(),
-    )
 }
 
 /// What `find_tools` found joins the conversation's loaded tools; what `unload_tools` names
