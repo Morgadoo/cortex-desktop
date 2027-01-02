@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isDark } from './stored-theme';
 import { syncWindowTheme, windowTheme } from './window-theme';
 
 const calls: [string, unknown][] = [];
@@ -21,6 +22,28 @@ test('a chosen theme sets the window theme; system leaves it to the OS', () => {
   assert.equal(windowTheme('dark'), 'dark');
   assert.equal(windowTheme('light'), 'light');
   assert.equal(windowTheme('system'), null);
+});
+
+test('System restores the isolated desktop preference even when WebKit follows the last override', () => {
+  const page = window as Window & { cortexSystemDark?: boolean };
+  let mediaDark = false;
+  Object.assign(page, { matchMedia: () => ({ matches: mediaDark }) });
+  try {
+    for (const dark of [true, false]) {
+      page.cortexSystemDark = dark;
+      mediaDark = !dark;
+      const opposite = dark ? 'light' : 'dark';
+      assert.equal(isDark('system'), dark);
+      assert.equal(isDark(opposite), !dark);
+      assert.equal(windowTheme(opposite), opposite);
+      assert.equal(windowTheme('system'), dark ? 'dark' : 'light');
+    }
+  } finally {
+    delete page.cortexSystemDark;
+  }
+  assert.equal(isDark('system'), true);
+  mediaDark = false;
+  assert.equal(isDark('system'), false);
 });
 
 test('syncWindowTheme sends each theme, and a refusal stays quiet', async () => {
