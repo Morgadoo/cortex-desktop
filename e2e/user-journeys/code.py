@@ -162,7 +162,13 @@ def _():
     assert js("return document.querySelector('.code-home-head .btn-secondary')?.textContent.trim()") == "Import sessions"
     assert js("return document.querySelector('.code-tasks .code-home-actions .btn-primary')?.textContent.trim()") == "Add a repository"
     assert not qs(".code-tasks .project-repository"), "an empty repository list has nothing to filter"
-    assert qs(".code-home-quick .folder-pick") and qs(".code-home-quick .composer")
+    assert qs(".code-home-quick .folder-pick"), "missing folder picker"
+    if MODEL:
+        assert qs(".code-home-quick .composer"), "missing folder chat composer"
+    else:
+        # The offline profile has no model. HomeView replaces the composer once models load.
+        assert wait_for(lambda: qs(".code-home-quick .home-setup .btn-primary"), 10), "missing model setup action"
+        assert not qs(".code-home-quick .composer"), "folder chat cannot send without a model"
     return f"Code entry before: {before}; after: True"
 
 
