@@ -208,7 +208,8 @@ mod tests {
 
     #[test]
     fn the_app_names_its_version() {
-        assert!(super::USER_AGENT.starts_with("Cortex/0."));
+        let version = super::USER_AGENT.strip_prefix("Cortex/").unwrap();
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
         let wait = std::time::Duration::from_secs(1);
         assert!(super::client("", super::USER_AGENT, Some(wait), None).is_ok());
         assert!(super::client("", super::BROWSER_USER_AGENT, None, None).is_ok());
