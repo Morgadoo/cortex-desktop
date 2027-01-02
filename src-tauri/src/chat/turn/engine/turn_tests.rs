@@ -1156,7 +1156,9 @@ async fn vault_notes_mock_model_cites_the_matching_block() {
             cortex_vault::Vault::open(folder.path(), data.path()).unwrap(),
         ),
     });
-    let cite = crate::chat::project_search::notes(data.path(), &session, "Alfama").await[0].cite();
+    use crate::chat::project_search::{note_docs, notes};
+    let docs = note_docs(&session, |_, _| true);
+    let cite = notes(data.path(), &session, "Alfama", docs).await[0].cite();
     let answer = format!("Alfama tram {cite}");
     let (host, model) = host_with(vec![
         calls(builtins::NOTES_SEARCH, json!({"query":"Alfama"})),

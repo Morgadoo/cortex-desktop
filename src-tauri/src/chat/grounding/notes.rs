@@ -1,6 +1,6 @@
 //! Picker grants, scoped note access and user-only undo for assistant writes.
-use super::project_search;
-use crate::chat::{store, tool_names::*, ChatState};
+use super::{kept_notes::KeptNotes, project_notebook::stored::changed_by, project_search};
+use crate::chat::{artifact_gate::Gate, store, tool_names::*, ChatState};
 use cortex_vault::{Save, Vault};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -126,25 +126,42 @@ pub(crate) async fn run(
     source: &str,
     name: &str,
     args: &Value,
+    (gate, chat): (&Gate, &str),
 ) -> Option<Value> {
     let current = session(state, dir, project).filter(|s| s.id == source)?;
+    let root = current.vault.lock().ok()?.root().to_path_buf();
+    let kept = KeptNotes::now(dir, &root);
     let arg = |key: &str| args.get(key)?.as_str();
     if name == NOTES_SEARCH {
         let query = arg("query")?.trim();
         if query.is_empty() {
             return None;
         }
-        let results = project_search::notes(dir, &current, query).await;
-        return Some(json!({"results":results.iter().map(|f| f.to_json()).collect::<Vec<_>>() }));
+        let docs = project_search::note_docs(&current, |p, text| kept.may(gate, p, text));
+        let found = project_search::notes(dir, &current, query, docs).await;
+        kept.gave_all(gate, &current, found.iter().filter_map(|f| f.origin.note()));
+        let found = found.iter().map(|f| f.to_json()).collect::<Vec<_>>();
+        return Some(json!({"results":found,"note":gate.unread()}));
     }
     let path = arg("path")?;
     if name == NOTES_READ {
         let note = current.vault.lock().ok()?.read(path).ok()?;
+        if !kept.may(gate, path, &note.text) {
+            return None;
+        }
+        kept.gave(gate, path, &note.text);
         return Some(
             json!({"hash":note.hash,"results":[{"kind":"note","path":path,"source":source,"line":1,"hash":note.hash,"text":note.text,"cite":project_search::note_cite(source,path,1)}]}),
         );
     }
     let text = arg("text")?;
+    // Neither lock is held while this waits for the project's. What another program writes after it
+    // is seen by the hash, or by the file being there.
+    let now = current.vault.lock().ok()?.read(path);
+    if now.is_ok_and(|note| !kept.may(gate, path, &note.text)) {
+        return None;
+    }
+    changed_by(dir, &root, path, chat).ok()?;
     let history = state.part::<History>();
     let mut edits = history.lock().ok()?;
     let mut vault = current.vault.lock().ok()?;
@@ -202,25 +219,29 @@ mod tests {
         let path = root.path().join("Draft.md");
         let create = json!({"path":"Draft.md","text":"# Draft\nCafé"});
         let project = Some("p");
-        assert!(run(&state, dir, project, "old", NOTES_CREATE, &create)
+        let gate = Gate::new(crate::chat::artifact_gate::Reader::Cloud);
+        let by = (&gate, "chat");
+        assert!(run(&state, dir, project, "old", NOTES_CREATE, &create, by)
             .await
             .is_none());
-        let created = run(&state, dir, project, &source, NOTES_CREATE, &create)
+        let created = run(&state, dir, project, &source, NOTES_CREATE, &create, by)
             .await
             .unwrap();
-        assert!(run(&state, dir, project, &source, NOTES_CREATE, &create)
-            .await
-            .is_none());
-        let read = run(&state, dir, project, &source, NOTES_READ, &create)
+        assert!(
+            run(&state, dir, project, &source, NOTES_CREATE, &create, by)
+                .await
+                .is_none()
+        );
+        let read = run(&state, dir, project, &source, NOTES_READ, &create, by)
             .await
             .unwrap();
         assert_eq!(read["hash"], created["hash"]);
         let patch = json!({"path":"Draft.md","old":"Café","text":"Chá","hash":read["hash"]});
-        let changed = run(&state, dir, project, &source, NOTES_PATCH, &patch)
+        let changed = run(&state, dir, project, &source, NOTES_PATCH, &patch, by)
             .await
             .unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "# Draft\nChá");
-        assert!(run(&state, dir, project, &source, NOTES_APPEND, &patch)
+        assert!(run(&state, dir, project, &source, NOTES_APPEND, &patch, by)
             .await
             .is_none());
         let id = created["undo"].as_str().unwrap();
@@ -230,8 +251,10 @@ mod tests {
         undo(&state, dir, id).unwrap();
         assert!(!path.exists());
         attach(dir, "p", None).unwrap();
-        assert!(run(&state, dir, project, &source, NOTES_CREATE, &create)
-            .await
-            .is_none());
+        assert!(
+            run(&state, dir, project, &source, NOTES_CREATE, &create, by)
+                .await
+                .is_none()
+        );
     }
 }

@@ -9,6 +9,7 @@ pub mod embeddings;
 pub mod extraction;
 pub(super) mod favicon;
 pub(crate) mod kept_here;
+pub(crate) mod kept_notes;
 pub mod knowledge;
 pub mod libraries;
 pub mod memory;
