@@ -52,6 +52,6 @@ test('a manifest with no update, for another version or with no signature stops 
 
 test('the release checks them before it is published', () => {
   const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  const guard = workflow.indexOf('run: node scripts/check-update-signatures.mjs');
-  assert.ok(guard > 0 && guard < workflow.indexOf('-F draft=false'));
+  const guard = workflow.indexOf('node scripts/check-update-signatures.mjs');
+  assert.ok(guard > 0 && guard < workflow.indexOf('gh release create "$GITHUB_REF_NAME"'));
 });
