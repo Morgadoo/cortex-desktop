@@ -102,7 +102,7 @@ pub(crate) async fn check_for(
         return Err(ChatError::Invalid(why.into()));
     }
     let found = check(dir.clone(), id, approved, only_open).await?;
-    for (session, kept) in &folder {
+    if let Some((session, kept)) = &folder {
         let named = found
             .iter()
             .flat_map(|f| [f.rule.as_str(), f.note.as_str()]);
