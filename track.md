@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **Correção `portable-cpu`** `[~]`: a AppImage de #427 usava AVX-512 ao inicializar o motor de voz num computador sem essas instruções. A compilação do ggml deixa de depender do processador do servidor. Falta verificar a nova AppImage nesse computador, a CI e a fusão.
+
 - **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
 
 ## Agora — 22/12/2026

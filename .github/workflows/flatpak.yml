@@ -52,7 +52,7 @@ jobs:
         if: ${{ !inputs.package_list_made }}
         with:
           workspaces: src-tauri
-          key: flatpak
+          key: flatpak-portable-cpu
       - name: The speech libraries, checked
         run: |
           scripts/fetch-sherpa-libs.sh
@@ -78,6 +78,7 @@ jobs:
       # The Flatpak updates through Flatpak, so the build has no updater packages or signing.
       - name: The .deb
         run: npx tauri build --bundles deb --config src-tauri/tauri.packages.conf.json
+      - run: bash scripts/check-whisper-cpu.sh src-tauri/target/release
       - name: The Flatpak bundle
         run: scripts/build-flatpak.sh src-tauri/target/release/bundle/deb/*.deb Cortex.flatpak
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
