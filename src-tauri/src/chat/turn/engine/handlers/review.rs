@@ -10,14 +10,15 @@ pub(in crate::chat::turn::engine) async fn independent_review(
     r: &Runner<'_>,
     prompt: &str,
 ) -> String {
-    first_line(independent_answer(r, prompt).await)
+    first_line(answer_to(r, |_, _| prompt.to_string()).await)
 }
 
 /// [`independent_review`] with the reviewer's whole answer, which may be empty. `None` when the
-/// reviewer could not be reached.
-pub(in crate::chat::turn::engine) async fn independent_answer(
+/// reviewer could not be reached. `prompt` gets the name of the model that reads it and, with the
+/// personal-data filter on for it, the placeholders, for what the prompt cuts.
+pub(in crate::chat::turn::engine) async fn answer_to(
     r: &Runner<'_>,
-    prompt: &str,
+    prompt: impl Fn(&str, Option<&mut privacy::Redactions>) -> String,
 ) -> Option<String> {
     // After a confidential read here, a reviewer elsewhere is not handed the draft (R5.10).
     let reviewer = match reviewer_reference(r.config_dir, &r.request.model)
@@ -38,8 +39,12 @@ pub(in crate::chat::turn::engine) async fn independent_answer(
     if !crate::chat::connect::may_take_over(r.config_dir, sent_to) {
         return None;
     }
-    let mut call = review_request(prompt);
-    let redactions = privacy::filter(r.config_dir, sent_to, &mut call, false);
+    let mut redactions = privacy::Redactions::default();
+    let filtered = privacy::applies(r.config_dir, sent_to, None);
+    let mut call = review_request(&prompt(sent_to, filtered.then_some(&mut redactions)));
+    if filtered || privacy::applies(r.config_dir, sent_to, None) {
+        privacy::redact_request(&mut call, &mut redactions);
+    }
     crate::chat::connect::record_egress(
         r.config_dir,
         "review",
