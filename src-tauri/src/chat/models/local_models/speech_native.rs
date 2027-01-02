@@ -241,9 +241,7 @@ pub(super) fn recognize(
     history: &str,
 ) -> Result<String, ChatError> {
     let recognizer = match engine {
-        Native::Whisper(ctx) => {
-            return whisper(ctx, samples, language, threads(target), live, history)
-        }
+        Native::Whisper(ctx) => return whisper(ctx, samples, language, target, live, history),
         Native::Sherpa(r) => r,
     };
     let mut text = Vec::new();
@@ -325,11 +323,23 @@ fn load_whisper(dir: &Path, target: &Target) -> Result<Native, ChatError> {
         Ok(Native::Whisper(Context(ctx)))
     }
 }
+
+// Whisper uses one encoder position per 20 ms at 16 kHz. Round up for the
+// last partial frame and keep the live path's 1.28 s of trailing context.
+fn audio_context(samples: usize, live: bool, cpu: bool) -> i32 {
+    const SHORT_CLIP: usize = 10 * 16_000;
+    if live || (cpu && (1..=SHORT_CLIP).contains(&samples)) {
+        (samples.div_ceil(320) + 64).min(1500) as i32
+    } else {
+        0 // Let Whisper use the full model context.
+    }
+}
+
 fn whisper(
     context: &mut Context,
     samples: &[f32],
     language: &str,
-    threads: i32,
+    target: &Target,
     live: bool,
     history: &str,
 ) -> Result<String, ChatError> {
@@ -354,18 +364,18 @@ fn whisper(
         let mut params = sys::whisper_full_default_params(
             sys::whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY,
         );
-        params.n_threads = threads;
+        params.n_threads = threads(target);
         params.language = language.as_ptr();
         params.print_progress = false;
         params.print_realtime = false;
         params.print_timestamps = false;
         params.no_timestamps = true;
         params.no_context = true;
+        params.audio_ctx = audio_context(samples.len(), live, target.device == SpeechDevice::Cpu);
         if live {
             params.single_segment = true;
             params.temperature_inc = 0.;
             params.greedy.best_of = 1;
-            params.audio_ctx = (samples.len().div_ceil(320) + 64).min(1500) as i32;
         }
         if !hint.is_empty() || !history.is_empty() {
             params.initial_prompt = prompt.as_ptr();
@@ -387,6 +397,32 @@ fn whisper(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_cpu_finals_include_partial_frames_and_trailing_context() {
+        for (samples, expected) in [
+            (1, 65),
+            (319, 65),
+            (320, 65),
+            (321, 66),
+            (64_000, 264),
+            (160_000, 564),
+        ] {
+            assert_eq!(audio_context(samples, false, true), expected);
+            assert_eq!(audio_context(samples, false, false), 0);
+        }
+        for samples in [0, 160_001, 480_000, 960_001] {
+            assert_eq!(audio_context(samples, false, true), 0);
+        }
+    }
+
+    #[test]
+    fn live_context_stays_bounded_on_every_device() {
+        for cpu in [false, true] {
+            assert_eq!(audio_context(160_001, true, cpu), 565);
+            assert_eq!(audio_context(480_000, true, cpu), 1500);
+        }
+    }
 
     #[test]
     fn qwen_accepts_language_names_and_can_autodetect() {
