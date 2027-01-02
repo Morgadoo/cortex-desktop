@@ -757,6 +757,7 @@ mod verification;
 mod widen;
 mod widget_gate;
 mod written;
+pub(in crate::chat) use compaction::summarizes_past;
 use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use outage::Waits;
