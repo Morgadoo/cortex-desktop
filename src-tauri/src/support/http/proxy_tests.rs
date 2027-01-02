@@ -55,15 +55,15 @@ async fn asks_each() {
     for host in ["127.0.0.1", "localhost"] {
         let url = format!("http://{host}:{port}/");
         for client in [
-            super::client(&url, super::USER_AGENT, Some(WAIT)),
-            super::client(&url, super::BROWSER_USER_AGENT, None),
+            super::client(&url, super::USER_AGENT, Some(WAIT), None),
+            super::client(&url, super::BROWSER_USER_AGENT, None, None),
             super::model_client(&url),
         ] {
             assert!(client.unwrap().get(&url).send().await.is_ok());
         }
     }
     let url = format!("http://0.0.0.0:{port}/");
-    assert!(super::client(&url, super::USER_AGENT, Some(WAIT))
+    assert!(super::client(&url, super::USER_AGENT, Some(WAIT), None)
         .unwrap()
         .get(&url)
         .send()

@@ -4,6 +4,7 @@
 //! may leave, and is asked again before a redirect is followed. Each client is made for an address:
 //! what is on this computer is never asked through a proxy.
 
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::{redirect::Policy, Response};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, LazyLock};
@@ -38,18 +39,44 @@ pub fn on_this_computer(url: &str) -> bool {
 }
 
 /// A client for the address `url`, named `agent`, giving up on a request after `wait`, or only on
-/// connecting with none. `chat::egress` is its one user: what leaves goes through a pass there.
+/// connecting with none. With `reach`, a name leads only to the addresses it lets through.
+/// `chat::egress` is its one user: what leaves goes through a pass there.
 pub(crate) fn client(
     url: &str,
     agent: &str,
     wait: Option<Duration>,
+    reach: Option<Reach>,
 ) -> Result<reqwest::Client, String> {
     let builder = reqwest::Client::builder().user_agent(agent);
     let builder = match wait {
         Some(wait) => builder.timeout(wait),
         None => builder.connect_timeout(CONNECT_LIMIT),
     };
+    let builder = match reach {
+        Some(reach) => builder.dns_resolver(Checked(reach)),
+        None => builder,
+    };
     build(url, builder)
+}
+
+/// Whether what has these addresses may be reached.
+pub(crate) type Reach = Arc<dyn Fn(&[IpAddr]) -> bool + Send + Sync>;
+
+/// Looks a name up as the system does and connects to the addresses that were checked, so that it
+/// cannot lead elsewhere in between. `localhost` and an address in numbers are not looked up.
+struct Checked(Reach);
+
+impl Resolve for Checked {
+    fn resolve(&self, name: Name) -> Resolving {
+        let reach = self.0.clone();
+        Box::pin(async move {
+            let found: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            match reach(&found.iter().map(SocketAddr::ip).collect::<Vec<_>>()) {
+                true => Ok(Box::new(found.into_iter()) as Addrs),
+                false => Err("the name leads to an address that may not be reached".into()),
+            }
+        })
+    }
 }
 
 /// The body of `response`, of which no more than the first `most` bytes are read.
@@ -165,11 +192,25 @@ mod proxy_tests;
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn a_name_leads_only_to_addresses_that_were_let_through() {
+        use reqwest::dns::Resolve;
+        for may in [true, false] {
+            let checked = super::Checked(std::sync::Arc::new(move |found| {
+                assert_eq!(found, [std::net::IpAddr::from([127, 0, 0, 1])]);
+                may
+            }));
+            // Looked up without asking anyone.
+            let found = checked.resolve("127.0.0.1".parse().unwrap()).await;
+            assert_eq!(found.is_ok(), may);
+        }
+    }
+
     #[test]
     fn the_app_names_its_version() {
         assert!(super::USER_AGENT.starts_with("Cortex/0."));
         let wait = std::time::Duration::from_secs(1);
-        assert!(super::client("", super::USER_AGENT, Some(wait)).is_ok());
-        assert!(super::client("", super::BROWSER_USER_AGENT, None).is_ok());
+        assert!(super::client("", super::USER_AGENT, Some(wait), None).is_ok());
+        assert!(super::client("", super::BROWSER_USER_AGENT, None, None).is_ok());
     }
 }
