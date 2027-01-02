@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRunReport, runEnd, streams, wasStopped } from './run-report';
+import { parseRunReport, runEnd, stoppedAs, streams, wasStopped } from './run-report';
 import { readFileSync } from 'node:fs';
 
 test('mixed Bash output stacks labelled streams without wrapping long paths', () => {
@@ -26,9 +26,18 @@ test('a sandbox run keeps its files, and what is not JSON reads as nothing', () 
 });
 
 test('a call the person stopped is told apart from one that failed', () => {
-  const engine = readFileSync('src-tauri/src/chat/turn/engine.rs', 'utf8');
-  const said = engine.match(/fn cancelled_outcome\(\)[^}]*Outcome::err\("([^"]+)"\)/)?.[1] ?? '';
-  assert.equal(wasStopped({ isError: true, output: said }), true, 'the sentence the engine leaves');
+  const engine = readFileSync('src-tauri/src/chat/turn/engine/stopped.rs', 'utf8');
+  const sentences = [...engine.matchAll(/const ([A-Z_]+): &str =\s*"([^"]+)"/g)].map(([, name, text]) => [name, stoppedAs({ isError: true, output: text! })?.note]);
+  assert.deepEqual(Object.fromEntries(sentences), {
+    NOT_STARTED: 'Not started. Nothing was done.',
+    NOT_ANSWERED: 'Not started. Nothing was done.',
+    MAY_HAVE_ACTED: 'Stopped before it finished. It may have done part of its work.',
+    ONLY_READ: 'Stopped before it finished',
+    CUT_OFF: 'The result was not kept. It may have done part of its work.',
+    CUT_OFF_READ: 'The result was not kept.',
+  });
+  const said = 'Cancelled by the user.';
+  assert.deepEqual(stoppedAs({ isError: true, output: said }), { badge: 'Not finished', note: 'Stopped before it finished' }, 'what older chats have');
   assert.equal(wasStopped({ isError: true, output: 'No such file' }), false);
   assert.equal(wasStopped({ isError: false, output: said }), false, 'a run that printed it');
   assert.equal(wasStopped({ isError: false, output: null }), false);

@@ -1,5 +1,6 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
+use super::stopped::Made;
 use super::*;
 use crate::tools::connectors::bash;
 use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
@@ -216,51 +217,39 @@ pub(super) fn after_the_rest(calls: &[ToolCall], waits: &[bool]) -> Vec<bool> {
 
 impl Runner<'_> {
     /// Makes `calls` in their order, those in a row that only look at once.
-    async fn in_order(&self, calls: Vec<(usize, &ToolCall)>) -> Vec<(usize, tools::Outcome)> {
-        let mut outcomes = Vec::with_capacity(calls.len());
+    async fn in_order(&self, calls: Vec<(usize, &ToolCall)>, made: &[Made]) {
         for row in calls.chunk_by(|(_, a), (_, b)| only_looks(a) && only_looks(b)) {
-            let row = row
-                .iter()
-                .map(|&(i, c)| async move { (i, self.run(c).await) });
-            outcomes.extend(futures::future::join_all(row).await);
+            let row = row.iter().map(|&(i, c)| made[i].by(self.run(c)));
+            futures::future::join_all(row).await;
         }
-        outcomes
     }
 
+    /// Each call's result, or what is known of it when the reply was stopped before it had one.
     pub(super) async fn run_batch(
         &self,
         calls: &[ToolCall],
         sequential: &[bool],
         cancel: &mut watch::Receiver<bool>,
-    ) -> Vec<Option<tools::Outcome>> {
-        let mut outcomes = vec![];
-        outcomes.resize_with(calls.len(), || None);
+    ) -> Vec<tools::Outcome> {
+        let made: Vec<Made> = calls.iter().map(|_| Made::default()).collect();
         let (making, others): (Vec<_>, Vec<_>) = calls
             .iter()
             .enumerate()
             .filter(|(i, _)| !sequential[*i])
             .partition(|(_, call)| makes(call));
-        let others = others
-            .into_iter()
-            .map(|(i, c)| async move { (i, self.run(c).await) });
-        let concurrent = async {
-            let (made, mut done) =
-                tokio::join!(self.in_order(making), futures::future::join_all(others));
-            done.extend(made);
-            done
-        };
-        let finished = tokio::select! {
-            _ = cancelled(cancel) => None,
-            done = concurrent => Some(done),
-        };
-        if let Some(done) = finished {
-            for (i, outcome) in done {
-                outcomes[i] = Some(outcome);
+        if !*cancel.borrow() {
+            let others = others.into_iter().map(|(i, c)| made[i].by(self.run(c)));
+            let others = futures::future::join_all(others);
+            // The calls first: one that has ended keeps its result.
+            tokio::select! {
+                biased;
+                _ = async { tokio::join!(self.in_order(making, &made), others) } => {}
+                _ = cancelled(cancel) => {}
             }
         }
-        for (i, call) in calls.iter().enumerate() {
-            if outcomes[i].is_some() || !sequential[i] || *cancel.borrow() {
-                continue;
+        for (i, call) in calls.iter().enumerate().filter(|(i, _)| sequential[*i]) {
+            if *cancel.borrow() {
+                break;
             }
             let outcome = if call.function.name.as_str() == ASK_USER
                 && self.gate.read_confidential()
@@ -273,14 +262,19 @@ impl Runner<'_> {
                 ask_user(self.host.as_ref(), self.id, call, cancel).await
             } else {
                 tokio::select! {
-                    _ = cancelled(cancel) => cancelled_outcome(),
-                    outcome = self.run(call) => outcome,
+                    biased;
+                    _ = made[i].by(self.run(call)) => continue,
+                    _ = cancelled(cancel) => break,
                 }
             };
-            outcomes[i] = Some(outcome);
+            made[i].by(async { outcome }).await;
         }
-
-        outcomes
+        let known = made.into_iter().zip(calls).map(|(made, call)| {
+            let input = Value::Object(call.function.arguments.clone());
+            let (name, registry) = (call.function.name.as_str(), self.host.registry());
+            made.told(|| stopped::reads(registry, name, &input))
+        });
+        known.collect()
     }
 
     /// Attach the batch's notes to the message that requested the tools.
@@ -637,26 +631,33 @@ impl Runner<'_> {
 
     /// Whether that reviewer asks for a card about one change, and why the card says so.
     async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<Raised> {
-        let request = store::load_conversation(self.config_dir, self.id)
-            .ok()
-            .and_then(|conversation| {
-                store::last_prompt(&conversation)
-                    .and_then(|i| conversation.messages.get(i))
-                    .map(crate::chat::context::message_text)
-            })
-            .unwrap_or_default();
-        let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        let mut answer = handlers::independent_answer(self, &prompt).await;
-        // A model that thinks can spend the whole reply on that.
-        if answer.as_deref() == Some("") {
-            answer = handlers::independent_answer(self, &prompt).await;
+        // Without the chat nobody knows what was asked, or forbidden.
+        let Ok(chat) = store::load_conversation(self.config_dir, self.id) else {
+            return Some(Raised::NoClearAnswer);
+        };
+        let asked = earlier::Asked::of(&chat);
+        // What was allowed earlier may be taken back by now: then it has to do without, too.
+        let tries = 1 + usize::from(asked.unseen);
+        for words in [true, false].into_iter().take(tries) {
+            let prompt = |model: &str, filter: Option<&mut privacy::Redactions>| {
+                let reader = crate::chat::artifact_gate::reader_of(self.config_dir, model);
+                let (request, mut earlier) = asked.for_reader(reader, filter);
+                earlier.retain(|_| words);
+                tools::auto_check_prompt(&request, &earlier, tool, arguments)
+            };
+            let mut answer = handlers::answer_to(self, prompt).await;
+            // A model that thinks can spend the whole reply on that.
+            if answer.as_deref() == Some("") {
+                answer = handlers::answer_to(self, prompt).await;
+            }
+            // Its words stay out of the card: a model wrote them, perhaps about text someone else wrote.
+            match tools::auto_check_verdict(&answer.unwrap_or_default()) {
+                Some(asks) if asks == NO_CLEAR_ANSWER => return Some(Raised::NoClearAnswer),
+                Some(_) => return Some(Raised::Reviewer),
+                None => {}
+            }
         }
-        let asks = tools::auto_check_verdict(&answer.unwrap_or_default())?;
-        // Its words stay out of the card: a model wrote them, perhaps about text someone else wrote.
-        Some(match asks == NO_CLEAR_ANSWER {
-            true => Raised::NoClearAnswer,
-            false => Raised::Reviewer,
-        })
+        None
     }
 
     /// Runs code once the gate lets it.
@@ -776,7 +777,7 @@ pub(super) async fn ask_user(
     tokio::select! {
         _ = cancelled(cancel) => {
             state.forget_question(&call_id);
-            tools::Outcome::err("The user dismissed the question.")
+            tools::Outcome::err(stopped::NOT_ANSWERED)
         }
         answer = answer => match answer {
             Ok(text) => tools::Outcome { text, is_error: false },

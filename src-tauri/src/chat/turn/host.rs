@@ -296,6 +296,8 @@ pub(crate) mod testing {
         pub answer: Mutex<ApprovalDecision>,
         /// What happens while a card waits for its answer.
         pub meanwhile: Mutex<Option<Meanwhile>>,
+        /// When set, a card is shown and never answered.
+        pub card_stays: std::sync::atomic::AtomicBool,
         /// When set, nobody can answer a card ([`Host::can_answer`]).
         pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
@@ -330,6 +332,7 @@ pub(crate) mod testing {
                 shown: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
                 meanwhile: Mutex::default(),
+                card_stays: Default::default(),
                 nobody: Default::default(),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
@@ -434,6 +437,9 @@ pub(crate) mod testing {
                 Receipt::prepare(Some(self.dir.path()), "test", tool, input, why, Some(id)).1
             });
             let answer = self.answered(tool, input, why);
+            if self.card_stays.load(std::sync::atomic::Ordering::SeqCst) {
+                std::future::pending::<()>().await;
+            }
             if let Some(receipt) = receipt {
                 let waited = std::time::Duration::ZERO;
                 receipt.record(self.dir.path(), answer, Who::Person, waited);

@@ -2085,3 +2085,36 @@ async fn a_call_let_through_does_not_run_on_a_connector_turned_off() {
     );
     assert_eq!(state.dropped_session_count(), 0);
 }
+
+/// Who stops a call is told whether it may have done something: not while its card waits, nor when
+/// the answer is no.
+#[test]
+fn a_call_begins_once_its_card_is_answered() {
+    use crate::progress::Progress;
+    struct Looks(Progress, ApprovalDecision);
+    #[async_trait]
+    impl ApprovalGate for Looks {
+        async fn request(
+            &self,
+            _: &str,
+            _: &str,
+            _: &Value,
+            _: Option<&ApprovalReason>,
+            _: Option<&str>,
+        ) -> ApprovalDecision {
+            assert!(!self.0.begun(), "its card still waits");
+            self.1
+        }
+    }
+    for (answer, begun) in [
+        (ApprovalDecision::Once, true),
+        (ApprovalDecision::Deny, false),
+    ] {
+        let (registry, call) = (ToolRegistry::new(), Progress::default());
+        registry.register(FakeConnector::new("mcp-notes").listing(&["list"]));
+        registry.set_tool_policy("mcp-notes", "list", ToolPolicy::Ask);
+        registry.set_approval_gate(Arc::new(Looks(call.clone(), answer)));
+        let made = block_on(call.of(registry.dispatch("mcp-notes", "list", json!({}))));
+        assert_eq!((made.is_ok(), call.begun()), (begun, begun));
+    }
+}

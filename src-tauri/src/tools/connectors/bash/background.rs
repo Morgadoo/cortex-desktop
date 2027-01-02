@@ -65,6 +65,7 @@ pub(crate) fn in_task_sandbox(
     };
     let folder = Folder::allowed(&root.folder).map_err(|why| super::refused(&root.folder, why))?;
     let worktree = folder.path();
+    let packages = packages.filter(|shop| shop.is_on());
     let way = packages.map(|shop| super::caches::way(shop, &folder));
     let (way, words) = way.transpose()?.unzip();
     let way = way.flatten();

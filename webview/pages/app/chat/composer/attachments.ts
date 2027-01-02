@@ -8,6 +8,7 @@ import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
 import { pausedQueues, queued, saveQueue, setQueue } from '../queue';
 import { sendQueued, steer } from '../steer';
+import { wasTyped } from '../drafts';
 import { modelName } from '../../core/models';
 import { attachmentRecipient, compareModels, toolsOff, setCompareModels } from '../send';
 import { h } from '../../ui/h';
@@ -199,7 +200,7 @@ const methods = {
                   on: {
                     click: () => {
                       drop();
-                      void steer(id, text).then((joined) => {
+                      void steer(id, text, wasTyped(text)).then((joined) => {
                         if (joined) return;
                         setQueue(id, [text, ...(queued.get(id) ?? [])]);
                         this.renderChips();

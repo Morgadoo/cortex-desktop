@@ -86,14 +86,22 @@ pub async fn chat_get_conversation(
 ) -> Result<OpenConversation, String> {
     let dir = config_dir(&app)?;
     tokio::task::spawn_blocking(move || {
+        let state = app.state::<ChatState>();
+        let before_it = state.is_running(&id);
         let (conversation, history_revision) = if before.is_some() {
             let (c, revision) = store::history_snapshot(&dir, &id)?;
             (c, Some(revision))
         } else {
             (store::load_conversation(&dir, &id)?, None)
         };
-        let running = app.state::<ChatState>().is_running(&id);
+        let running = state.is_running(&id);
         let mut view = store::view(&conversation);
+        // A reply can end, or another program write one, while this reads the chat.
+        let written = || {
+            before_it || running || crate::chat::live_runs::live_conversations(&dir).contains(&id)
+        };
+        let registry = app.state::<crate::tools::registry::ToolRegistry>();
+        engine::stopped::close_shown(&mut view.turns, &conversation, written, &registry);
         let older = before.and_then(|end| store::page(&mut view, end));
         Ok(OpenConversation {
             older,
@@ -133,6 +141,7 @@ pub fn chat_send(
     mut request: TurnRequest,
     edited: Option<Shown>,
     storage_checked: Option<bool>,
+    own: Option<bool>,
 ) -> Result<(), String> {
     if !store::valid_id(&request.conversation_id) {
         return Err("invalid conversation id".into());
@@ -154,6 +163,7 @@ pub fn chat_send(
     let lock = state.part::<project_ownership::Ownership>();
     let mut guard = lock.lock().map_err(|e| e.to_string())?;
     let agent = project_ownership::validate_turn(&dir, &mut request)?;
+    request.written_by_person(own);
     let cancel = engine::begin_send(&state, &dir, &request)?;
     guard.0.retain(|chat, _| state.is_running(chat));
     if let Some(id) = agent {
@@ -336,12 +346,13 @@ pub fn chat_steer(
     state: State<'_, ChatState>,
     conversation_id: String,
     text: String,
+    own: Option<bool>,
 ) -> Result<bool, String> {
     let text = text.trim().to_string();
     if text.is_empty() {
         return Ok(false);
     }
-    Ok(state.steer(&conversation_id, text))
+    Ok(state.steer(&conversation_id, text, own == Some(true)))
 }
 
 /// Makes the call a turn waits to make again now, when its model's service went away; false when
@@ -449,6 +460,7 @@ pub fn chat_rewrite_message(
     let mut conversation = store::load_conversation(&dir, &id)?;
     store::check_shown(&conversation, &[&shown])?;
     store::rewrite_message(&mut conversation, shown.index, &text)?;
+    engine::earlier::written_now(&dir, &mut conversation, shown.index);
     store::save_conversation(&dir, &conversation).map_err(String::from)
 }
 
@@ -563,15 +575,16 @@ pub fn chat_context_breakdown(
         .clone()
         .or_else(|| providers::load(&dir).default_model)
         .unwrap_or_default();
+    let cache = state.part::<crate::chat::turn::state_cache::TurnStateCache>();
+    let turn = cache.at(&dir);
+    let window = turn.context_window(&reference);
     Ok(crate::chat::context::breakdown(
         &c.messages,
         c.summary.as_ref(),
         c.cleared_upto,
         c.usage.context_tokens,
-        state
-            .part::<crate::chat::turn::state_cache::TurnStateCache>()
-            .at(&dir)
-            .context_window(&reference),
+        (window, turn.knows_window(&reference)),
+        engine::summarizes_past(&c, window),
         &c.prompt_parts,
     ))
 }
