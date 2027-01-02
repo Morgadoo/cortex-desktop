@@ -168,24 +168,56 @@ def run():
         assert len(lefts) == 1, f"the words do not line up: {lefts}"
         return f"{len(groups)} groups, {len(parts)} parts"
 
-    @j.step("the bars keep their height and the title stays in view in any window")
+    def spread(wide):
+        """Text as wide as with the fonts of CI, where every space and digit comes from the emoji font."""
+        js("""const style = document.documentElement.style;
+              style.wordSpacing = arguments[0] ? '1em' : ''; style.letterSpacing = arguments[0] ? '.08em' : ''""", wide)
+
+    def in_view(css):
+        """Whether the last `css` is whole inside what the dialog shows of its content, and so on the screen."""
+        return js("""const all = document.querySelectorAll(arguments[0]), e = all[all.length - 1].getBoundingClientRect();
+                     const body = document.querySelector('.context-body').getBoundingClientRect();
+                     return e.height > 0 && e.top >= body.top - 1 && e.bottom <= Math.min(body.bottom, innerHeight) + 1""", css)
+
+    def nothing_lost(what, answers=True):
+        """Holds with any font: what does not fit is scrolled to, and never cut or squeezed."""
+        fits(what)
+        for n in (1, 2) if answers else ():
+            assert in_view(f".context-answers .card:nth-child({n})"), f"{what}: answer {n} is not whole before scrolling"
+        beside = js("const b = document.querySelector('.context-body'); return b.scrollWidth - b.clientWidth")
+        assert beside <= 1, f"{what}: {beside} px cut at the side"
+        # A script can scroll what a person cannot, so the page has to offer it too.
+        over = js("const b = document.querySelector('.context-body'); b.scrollTop = b.scrollHeight; return b.scrollHeight - b.clientHeight")
+        assert over <= 1 or js("return getComputedStyle(document.querySelector('.context-body')).overflowY") == "auto", f"{what}: {over} px out of reach"
+        assert in_view(".context-carries > *"), f"{what}: the last row is not reached"
+        fits(f"{what}, at its end")
+        return over
+
+    @j.step("with a normal and a wide font nothing is cut: the answers first, the rest by scrolling, the bars whole")
     def _():
-        for height in (840, 560):
-            d.set_window_size(1280, height)
-            time.sleep(0.5)
-            js("const b = document.querySelector('.context-body'); b.scrollTop = b.scrollHeight")
-            fits(f"{height} px high")
-        d.set_window_size(1280, 840)
-        narrow(d, 360)
-        time.sleep(0.5)
-        fits("360 px wide")
-        open_window("nearly-full")
-        time.sleep(0.5)
-        fits("nearly full")
-        assert js("const b = document.querySelector('.context-body'); return b.scrollHeight - b.clientHeight") <= 1, "it scrolls at 840 px"
+        seen = []
+        try:
+            for wide in (False, True):
+                spread(wide)
+                font = "wide" if wide else "normal"
+                for height in (840, 560):
+                    d.set_window_size(1280, height)
+                    open_window("nearly-full")
+                    j.shot(f"{font}-{height}")
+                    seen.append(f"{font} {height}: {nothing_lost(f'{font} font, {height} px high', answers=height == 840)} px to scroll")
+                d.set_window_size(1280, 840)
+                open_window("nearly-full")
+                narrow(d, 360)
+                time.sleep(0.5)
+                nothing_lost(f"{font} font, 360 px wide", answers=False)
+        finally:
+            spread(False)
+            d.set_window_size(1280, 840)
+        return "; ".join(seen)
 
     @j.step("past the mark it says what comes next, and offers a new chat")
     def _():
+        open_window("nearly-full")
         assert "87%" in card(0) and "before it answers your next message" in card(0), card(0)
         assert "≈ $5.18" in card(1) and "is an estimate" in card(1), card(1)
         js("document.querySelector('.context-answers .btn').click()")
