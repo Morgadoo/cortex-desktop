@@ -1,8 +1,11 @@
 # Releasing Cortex
 
-Releases are GitHub releases of this repository. A tag push builds the app for macOS, Windows and
-Linux, signs the update packages, and publishes them with the manifest the app's updater reads.
-Installed copies find the new version on their own.
+Releases are GitHub releases of this repository. A tag push builds the app for Linux, signs the
+update packages, and publishes them with the manifest the app's updater reads. Installed copies find
+the new version on their own, except the Flatpak.
+
+macOS and Windows are built and published too only when the repository variable
+`RELEASE_ALL_PLATFORMS` is `true` (**Settings → Secrets and variables → Actions → Variables**).
 
 ## Channels
 
@@ -71,15 +74,21 @@ release whose version did not change is one no installed copy would take.
 
 1. checks the version and opens a **draft** release with notes generated from the merged pull
    requests;
-2. builds macOS (Apple silicon and Intel), Windows and Linux, and uploads the installers, the
-   signed update packages and `latest.json` to the draft, and builds the Flatpak
+2. builds Linux, and macOS (Apple silicon and Intel) and Windows if asked, and uploads the
+   installers, the signed update packages and `latest.json` to the draft, and builds the Flatpak
    (`.github/workflows/flatpak.yml`);
-3. publishes it, as GitHub's latest release when it is stable, as a pre-release when the version
-   has a pre-release part (`-beta.1`, `-rc.1`);
+3. stops if a signature in `latest.json` does not name this version, which every installed copy would
+   refuse (`scripts/check-update-signatures.mjs`), then publishes it, as GitHub's latest release when it
+   is stable, as a pre-release when the version has a pre-release part (`-beta.1`, `-rc.1`);
 4. attaches `Cortex.flatpak` to it, and copies its `latest.json` to `preview.json` on the
-   `updater` release.
+   `updater` release, with links that name this release.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
+
+A release uses no saved Rust build, and checks what the build would otherwise download unchecked:
+`scripts/fetch-sherpa-libs.sh` pins the speech libraries, and `scripts/fetch-appimage-tools.sh` the
+programs that make the AppImage. Each stops when `Cargo.lock` or `package-lock.json` has another version
+than the one it pins. Every action is named by its full commit, which `scripts/test_workflows.py` checks.
 
 The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
 "Release dependencies" workflow also runs, on the same runner image, before compiling the speech

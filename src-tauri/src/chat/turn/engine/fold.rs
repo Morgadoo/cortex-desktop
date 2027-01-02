@@ -129,6 +129,12 @@ pub(super) fn due(
     Some((point, notes.unwrap_or_default()))
 }
 
+/// The tokens past which the app folds a turn of the window by itself, if there is what to fold.
+pub(super) fn by_itself_past(messages: &[Message], covered: usize, window: u64) -> Option<u64> {
+    let mark = room(window) * marks(&TurnRequest::default()).1;
+    context::fold_point(messages, covered, (room(window) * KEEP) as u64).map(|_| mark as u64)
+}
+
 /// `fold_context`: the fold itself is made before the next step (see [`due`]); this says so.
 #[allow(unused_variables)]
 pub(super) fn on_fold_context<'a>(

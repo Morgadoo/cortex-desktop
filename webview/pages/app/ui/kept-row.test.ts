@@ -118,5 +118,11 @@ test('the rows of a list go by what they act on, in the order given, and two ali
   const named = h('div', { class: 'conv-link' });
   named.dataset.row = 'garden';
   rows.append(h('div', { class: 'sidebar-date old' }), named, h('div', { class: 'sidebar-date' }), { key: 'chats,a', fields: [], make: () => h('div') });
-  assert.deepEqual(Object.keys(rows.controls), ['sidebar-date', 'garden', 'sidebar-date+', 'chats,a']);
+  assert.deepEqual(Object.keys(rows.controls), ['row,sidebar-date', 'row,garden', 'row,sidebar-date+', 'row,chats,a']);
+});
+
+test('the rows stay in the order given when what they act on is named by a whole number', () => {
+  const rows = new Rows();
+  rows.append(...['7', 'garden', '2'].map((key) => ({ key, fields: [], make: () => h('div') })));
+  assert.deepEqual(Object.keys(rows.controls), ['row,7', 'row,garden', 'row,2']);
 });

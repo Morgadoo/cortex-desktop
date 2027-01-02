@@ -14,11 +14,14 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use cortex_machines::egress::check_addresses;
+use hyper_util::client::proxy::matcher::Matcher;
 use reqwest::header::{HeaderMap, RANGE};
 use reqwest::Method;
 use rig_core::http_client::{self, Bytes, DynHttpClient, HttpClientExt, LazyBody};
 use rig_core::wasm_compat::WasmCompatSend;
 use rig_core::ProviderError;
+use url::{Host, Url};
 
 use super::{check, decide, on_this_computer, watching, Key, Purpose};
 use crate::chat::error::ChatError;
@@ -39,6 +42,8 @@ tokio::task_local! {
 /// Said when what a request carries became confidential before it was sent.
 pub(crate) const CONTENT_STAYS: &str =
     "Not sent: what this would send is confidential now, and stays on this computer.";
+
+const UNCHECKED: &str = "Not sent: the address is local, or where it leads is not known.";
 
 /// Does `work`, in which a request elsewhere starts only while `may_leave`: asked before each one, so
 /// that what becomes confidential during a wait or between two tries is not sent.
@@ -68,6 +73,8 @@ pub(crate) struct Pass {
     elsewhere: bool,
     /// What holds for the work it was made in, besides the work that asks.
     made_in: Option<MayLeave>,
+    /// The addresses that the names its clients ask may lead to; any, with none.
+    reach: Option<http::Reach>,
 }
 
 impl Pass {
@@ -76,6 +83,7 @@ impl Pass {
             asks: vec![Arc::new(ask)],
             elsewhere: false,
             made_in: None,
+            reach: None,
         }
     }
 
@@ -112,6 +120,32 @@ impl Pass {
     ) -> Self {
         self.asks.push(Arc::new(ask));
         self
+    }
+
+    /// Only to addresses that are neither this computer's nor of its network, also after a redirect,
+    /// for the clients of [`Self::named`]. Not through a proxy of the system, which looks names up
+    /// itself: where they lead would not be known.
+    pub(crate) fn outside(self) -> Self {
+        let own = crate::chat::machines::proxy::own_addresses();
+        let proxies = Matcher::from_system();
+        let pass = self.reaching(Arc::new(move |found| check_addresses(found, &own).is_ok()));
+        pass.when(move |url| {
+            let direct = url.parse().is_ok_and(|to| proxies.intercept(&to).is_none());
+            direct
+                .then_some(())
+                .ok_or_else(|| ChatError::Invalid(UNCHECKED.into()))
+        })
+    }
+
+    /// Only to the addresses that `reach` lets through.
+    pub(crate) fn reaching(mut self, reach: http::Reach) -> Self {
+        self.reach = Some(reach.clone());
+        self.when(move |url| match Url::parse(url).as_ref().map(Url::host) {
+            Ok(Some(Host::Domain(name))) if name != "localhost" => Ok(()),
+            Ok(Some(Host::Ipv4(ip))) if reach(&[ip.into()]) => Ok(()),
+            Ok(Some(Host::Ipv6(ip))) if reach(&[ip.into()]) => Ok(()),
+            _ => Err(ChatError::Invalid(UNCHECKED.into())),
+        })
     }
 
     /// What it sends counts as leaving this computer wherever the address is.
@@ -182,8 +216,9 @@ impl Pass {
         url: &str,
         wait: Option<Duration>,
     ) -> Result<Client, ChatError> {
+        let http = http::client(url, agent, wait, self.reach.clone());
         Ok(Client {
-            http: http::client(url, agent, wait).map_err(ChatError::Internal)?,
+            http: http.map_err(ChatError::Internal)?,
             pass: self.clone(),
             direct: false,
         })

@@ -178,17 +178,20 @@ pub(super) fn take_steering(
     if guidance.is_empty() {
         return Ok(());
     }
-    for text in &guidance {
-        conversation.messages.push(Message::user(format!(
-            "(Sent while you were working) {text}"
-        )));
+    for (text, own) in &guidance {
+        conversation
+            .messages
+            .push(Message::user(format!("{}{text}", earlier::GUIDANCE)));
         conversation
             .times
             .push((conversation.messages.len() - 1, Utc::now()));
+        if *own {
+            earlier::mark_own(config_dir, conversation);
+        }
     }
     conversation.updated_at = Utc::now();
     store::save_conversation(config_dir, conversation)?;
-    for text in guidance {
+    for (text, _) in guidance {
         host.emit(ChatEvent::Steered {
             conversation_id: id.into(),
             text,
@@ -365,6 +368,7 @@ pub(super) fn apply_request(
         conversation.ratings.retain(|(i, _)| *i < index);
         conversation.cut_thoughts.retain(|(i, _)| *i <= index);
         conversation.drafts.retain(|(i, _)| *i < index);
+        conversation.own_words.retain(|(i, _)| *i < index);
         if conversation
             .summary
             .as_ref()
@@ -617,6 +621,7 @@ pub(super) fn tools_for_turn(
     let mut note_source = None;
     let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
     offered.splice(1..1, builtins::definitions_from(&bench(host), state));
+    scheduled::offer_connected(&mut offered, registry, &state.calendars());
     offered.push(read_tool_output_tool());
     offered.extend(state.openapi_tools().iter().cloned());
     offered.extend(state.feed_tools().iter().cloned());
