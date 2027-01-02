@@ -1,6 +1,6 @@
 # Acompanhamento
 
-- **`mistral-voice` `[~]`**: proposta R7 para ditado e leitura com a ligação da Mistral. Faltam a revisão, a integração com o inventário de modelos, a implementação, os testes e a fusão.
+- **`mistral-voice` `[~]`**: ditado e leitura manuais com a chave da conversa e vozes predefinidas a pedido. Passaram os testes da interface e três ensaios isolados do protocolo com servidor local, incluindo MP3 em JSON e binário. Faltam integrar `mistral-discovery`, verificar os testes Rust na aplicação e a privacidade nas três plataformas, rever e fundir.
 
 - **Correção `portable-cpu`** `[~]`: a AppImage de #427 usava AVX-512 ao inicializar o motor de voz num computador sem essas instruções. A compilação do ggml deixa de depender do processador do servidor. Falta verificar a nova AppImage nesse computador, a CI e a fusão.
 

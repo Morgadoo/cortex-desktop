@@ -7,8 +7,8 @@
 
 ## 2. Voice settings
 
-- [ ] 2.1 Add independent advanced selectors and manual actions. Test local defaults, preserved choices, Gabriela and no automatic sending with fake IPC.
-- [ ] 2.2 Update the catalog and all five translations; verify with `npm run check:i18n`.
+- [x] 2.1 Add independent advanced selectors and manual actions. Test local defaults, preserved choices, Gabriela and no automatic sending with fake IPC.
+- [x] 2.2 Update the catalog and all five translations; verify with `npm run check:i18n`.
 
 ## 3. Integration
 
