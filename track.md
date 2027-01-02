@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **`approval-identity` `[~]`**: a aprovação exata da pasta prevalece sobre a da pasta que a contém. A admissão e a consulta da pasta conservam a primeira decisão e verificam a recusa do repositório dos worktrees. Falta compilar, correr os testes Rust e o Clippy, verificar a CI, rever e fundir. A causa da falha de CI continua por confirmar.
+
 - **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
 
 ## Agora — 22/12/2026
