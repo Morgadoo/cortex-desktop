@@ -283,6 +283,19 @@ one of these changes version: see what the new one contains, and update the file
 compare that list with the map. The commit of `wasi-libc` is in the `VERSION` of the wasi-sdk that Rust's own
 build names (`src/ci/docker/host-x86_64/dist-various-2/Dockerfile`).
 
+The app's own program holds C code that its crates bring. Some notices stand only at the top of those files: the
+list has them for `ring`, `aws-lc-sys`, `esaxx-rs` and `whisper-rs-sys`, and names SQLite and the Vulkan headers
+(`scripts/linux-release-deps.sh`). The script does not stop when one of these changes version, unless its
+licence changes too: look at its files again when you update it.
+
+`THIRD-PARTY-NOTICES.md` says where the source of each MPL-2.0 library is, by its exact version. No check
+compares it with the lock file: change the address when you update one.
+
+`llama-server` holds a web page, which Cortex does not serve, and the list names the npm packages in it. With
+another llama.cpp, build `ui/apps/chat` at that tag as its `ui-build.yml` does, compare the result with the
+page in `libllama-server-impl.so`, and take the packages from the modules the bundler puts in each file. Its
+lock file names more than the page has. The styles and what a package carries inside it need a look of their own.
+
 ## Dependency advisories we cannot fix yet
 
 Check this list before a release, and remove a row once its alert closes. The workflow "Dependencies"
