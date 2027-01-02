@@ -594,7 +594,12 @@ async fn a_page_is_not_changed_while_its_chats_cannot_be_kept() {
     let whole = fs::read(&marker).unwrap();
     fs::write(&marker, "{").unwrap();
     assert!(world.call(&gate, NOTES_APPEND, append()).await.is_none());
-    fs::write(&marker, whole).unwrap();
+    fs::write(&marker, &whole).unwrap();
+    // A publication that was stopped halfway: what it has is not settled yet.
+    let pending = marker.with_extension("pending");
+    fs::write(&pending, whole).unwrap();
+    assert!(world.call(&gate, NOTES_APPEND, append()).await.is_none());
+    fs::remove_file(pending).unwrap();
     assert!(!fs::read_to_string(world.file("Caderno/Garden.md"))
         .unwrap()
         .contains("pond"));
@@ -652,4 +657,41 @@ fn notes_and_the_notebook_do_not_wait_for_each_other() {
     let wait = std::time::Duration::from_secs(60);
     let changed = finished.recv_timeout(wait);
     assert!(changed.expect("they wait for each other") > 0);
+}
+
+/// While a change waits for the lock of the project, the person still reads and undoes in the folder.
+#[test]
+fn a_change_that_waits_for_the_project_holds_no_lock_of_the_folder() {
+    let world = World::new();
+    let (dir, state) = (world.dir(), &world.state);
+    let session = notes::grant(dir, "p").unwrap().open(dir).unwrap();
+    *state.part::<notes::Active>().lock().unwrap() = Some(session.clone());
+    let (session, path) = (&session, "Caderno/Garden.md");
+    let hash = session.vault.lock().unwrap().read(path).unwrap().hash;
+    let args = &json!({ "path": path, "text": "\nA pond", "hash": hash });
+    let project = cortex_store::file_lock::hold(&notes::metadata(dir, "p"));
+    let (done, finished) = std::sync::mpsc::channel();
+    let (free, changed) = std::thread::scope(|scope| {
+        let change = scope.spawn(move || {
+            let run = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            let (gate, id) = (Gate::new(Reader::Here), &session.id);
+            let by = (&gate, "asks");
+            run.block_on(notes::run(state, dir, None, id, NOTES_APPEND, args, by))
+        });
+        // Time for it to get to where it waits.
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        assert!(!change.is_finished(), "it waits for the project");
+        scope.spawn(move || {
+            let _ = notes::undo(state, dir, "none");
+            drop(session.vault.lock().unwrap());
+            let _ = done.send(());
+        });
+        let free = finished.recv_timeout(std::time::Duration::from_secs(5));
+        drop(project);
+        (free, change.join().unwrap())
+    });
+    assert!(free.is_ok(), "the folder was held");
+    assert!(changed.is_some());
 }
