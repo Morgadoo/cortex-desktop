@@ -660,39 +660,6 @@ async fn request_models(
         .collect())
 }
 
-/// The models one ready provider offers. A local server's own listing replaces the catalog's,
-/// which names models the user may not have pulled; the ids the user typed are added.
-async fn provider_models(provider: &ProviderInfo, settings: &ProviderSettings) -> Vec<ModelView> {
-    let base = || {
-        settings
-            .base_url
-            .clone()
-            .or_else(|| default_base_url(provider.vendor))
-            .unwrap_or_default()
-    };
-    let mut models: Vec<ModelView> = if provider.vendor == "ollama" {
-        ollama_models(&base())
-            .await
-            .iter()
-            .map(|id| custom_model(provider.vendor, id))
-            .collect()
-    } else if provider.local {
-        openai_compatible_models(&base())
-            .await
-            .iter()
-            .map(|id| custom_model(provider.vendor, id))
-            .collect()
-    } else {
-        catalog_models(provider.vendor)
-    };
-    for id in &settings.custom_models {
-        if !models.iter().any(|m| &m.id == id) {
-            models.push(custom_model(provider.vendor, id));
-        }
-    }
-    naming::by_server(models, provider.vendor, settings)
-}
-
 /// The models of one cloud provider, without asking the network: its catalogue and the ids the
 /// user typed.
 pub(in crate::chat::models) fn cloud_provider_models(
@@ -750,7 +717,7 @@ pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
     // Asked together: each server on this computer may take its two seconds to answer.
     let asked = ready.map(|(provider, settings)| async move {
         if provider.local {
-            provider_models(provider, settings).await
+            ready::provider_models(provider, settings).await
         } else {
             cloud_provider_models(file, provider.vendor)
         }
