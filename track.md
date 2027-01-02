@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **`approval-identity` `[~]`**: a aprovação exata da pasta prevalece sobre a da pasta que a contém. A admissão e a consulta da pasta conservam a primeira decisão e verificam a recusa do repositório dos worktrees. Falta compilar, correr os testes Rust e o Clippy, verificar a CI, rever e fundir. A causa da falha de CI continua por confirmar.
+
 - **`mistral-discovery` `[~]`**: verificação explícita da chave, atualização e inventário por conta. Rápido prefere Nano e Equilibrado prefere Flash quando elegíveis; Inteligente mantém Large. Integração em Linux: passaram a compilação, 116 testes Rust selecionados, 1 304 da interface, 45 dos scripts, Clippy, tipos e comandos gerados, traduções e limites. Falta verificar a aplicação nos três sistemas, rever e fundir.
 
 - **`mistral-voice` `[~]`**: ditado e leitura manuais com a chave do chat e vozes predefinidas a pedido. Integrado com `mistral-discovery`. Passaram os testes da interface e os testes Rust com servidor simulado em Linux, incluindo MP3 em JSON e binário, paginação e bloqueios de privacidade. Falta verificar a aplicação nas três plataformas, rever e fundir.
