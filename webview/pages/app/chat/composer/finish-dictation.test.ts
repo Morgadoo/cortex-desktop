@@ -5,7 +5,7 @@ import type { Composer } from './composer';
 import { type FakeElement, installFakeDom } from '../../../../testing/fake-dom';
 import { state } from '../../core/state';
 import { draftAttachments } from '../drafts';
-import { finishDictation, streams } from './finish-dictation';
+import { finishDictation, mistralDictation, streams } from './finish-dictation';
 import { speechPlace } from './hear';
 
 function recording() {
@@ -80,15 +80,15 @@ test('Stop and a chat switch both prevent submission', async () => {
 });
 
 /** A recording of a service elsewhere that the backend answers with `answer`. */
-function unheard(answer: () => Promise<string>) {
+function unheard(answer: (approved?: string) => Promise<string>) {
   installFakeDom();
   const shown: string[] = [];
   Object.assign(document, { querySelector: () => null, querySelectorAll: () => [], body: { append: (el: FakeElement) => void shown.push(el.textContent) } });
   const places: unknown[] = [];
-  const invoke = (command: string, args: { place: unknown }) => {
+  const invoke = (command: string, args: { place: unknown; approved?: string }) => {
     assert.equal(command, 'chat_transcribe');
     places.push(args.place);
-    return answer();
+    return answer(args.approved);
   };
   Object.assign(globalThis, { window: { setTimeout: () => 0, clearTimeout() {}, __TAURI_INTERNALS__: { invoke } } });
   const { composer } = recording();
@@ -108,6 +108,21 @@ test('A recording that stays here unheard waits in its draft, says why and offer
   assert.equal(kept?.name, 'recording.wav');
   assert.deepEqual(await kept?.pending?.arrayBuffer(), await take.arrayBuffer());
   assert.deepEqual([shown, offered()], [['This is confidential.'], 1]);
+});
+
+test('Mistral approval belongs to this take and its text waits for review', async () => {
+  const destination = 'mistral/stt · https://api.mistral.ai';
+  const events: string[] = [];
+  const { composer } = unheard(async (approved) => {
+    assert.equal(approved, destination);
+    return 'Lisboa';
+  });
+  assert.ok(composer.recorder && composer.dictated);
+  mistralDictation.set(composer.recorder, destination);
+  composer.dictated.commit = (text) => events.push(text);
+  Object.assign(composer, { submit: () => events.push('send') });
+  await finishDictation.call(composer, true);
+  assert.deepEqual(events, ['Lisboa']);
 });
 
 test('Of a take in phrases, only what is not text yet waits', async () => {

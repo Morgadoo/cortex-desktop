@@ -94,6 +94,10 @@ fn keychain_code(reason: crate::chat::at_rest::LockReason) -> &'static str {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveProvider {
+    #[serde(default)]
+    pub refresh_models: bool,
+    #[serde(default)]
+    pub use_checked_models: bool,
     pub vendor: String,
     pub enabled: bool,
     #[serde(default)]
@@ -221,6 +225,8 @@ pub enum SpeechOut {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioView {
+    pub mistral_transcription: Vec<String>,
+    pub mistral_speech: Vec<String>,
     pub attachment_destination: Option<String>,
     /// The speech stays here, and the service chosen is elsewhere: the model here hears it.
     pub stays: bool,

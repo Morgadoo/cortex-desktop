@@ -1,5 +1,9 @@
 # Acompanhamento
 
+- **`mistral-discovery` `[~]`**: verificação explícita da chave, atualização e inventário por conta. Rápido prefere Nano e Equilibrado prefere Flash quando elegíveis; Inteligente mantém Large. Integração em Linux: passaram a compilação, 116 testes Rust selecionados, 1 304 da interface, 45 dos scripts, Clippy, tipos e comandos gerados, traduções e limites. Falta verificar a aplicação nos três sistemas, rever e fundir.
+
+- **`mistral-voice` `[~]`**: ditado e leitura manuais com a chave do chat e vozes predefinidas a pedido. Integrado com `mistral-discovery`. Passaram os testes da interface e os testes Rust com servidor simulado em Linux, incluindo MP3 em JSON e binário, paginação e bloqueios de privacidade. Falta verificar a aplicação nas três plataformas, rever e fundir.
+
 - **Correção `portable-cpu`** `[~]`: a AppImage de #427 usava AVX-512 ao inicializar o motor de voz num computador sem essas instruções. A compilação do ggml deixa de depender do processador do servidor. Falta verificar a nova AppImage nesse computador, a CI e a fusão.
 
 - **`gtk-theme`** `[~]`: na AppImage, a barra de título do GTK acompanha o tema do Cortex. Sem o portal, «Sistema» recupera o tema recebido no arranque. Testes isolados em Rust, na interface e com GTK e WebKitGTK no Xvfb. Faltam a compilação, o ensaio da AppImage instalada, a CI, a revisão e a fusão.

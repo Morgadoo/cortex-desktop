@@ -46,6 +46,7 @@ src-tauri/src/chat/models/local_models/server.rs
 src-tauri/src/chat/models/local_models/sidecar.rs
 src-tauri/src/chat/models/own_server.rs
 src-tauri/src/chat/models/providers.rs
+src-tauri/src/chat/models/providers/mistral.rs
 src-tauri/src/chat/multimedia/animation/hyperframes.rs
 src-tauri/src/chat/multimedia/audio.rs
 src-tauri/src/chat/multimedia/audio/hex_http.rs

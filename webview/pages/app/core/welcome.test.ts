@@ -123,6 +123,19 @@ function stubProvider(answers: Record<string, KeyCheck>) {
   };
 }
 
+test('Mistral reuses one current check, keeping the endpoint and manual models', async () => {
+  const p = stubProvider({ fresh: 'valid', blocked: 'unsupported', offline: 'unreachable' });
+  assert.deepEqual(await connectService({ ...p.deps, current: () => false }, 'mistral', 'fresh'), { ok: false, reason: 'failed' });
+  assert.deepEqual(await connectService(p.deps, 'mistral', 'blocked'), { ok: false, reason: 'private' });
+  assert.deepEqual(await connectService(p.deps, 'mistral', 'offline'), { ok: false, reason: 'unreachable' });
+  assert.deepEqual(p.saved, []);
+  const kept = { enabled: false, hasKey: true, baseUrl: 'https://gateway.invalid/team/v1', customModels: ['manual'] };
+  assert.deepEqual(serviceSave('mistral', 'fresh', kept), { vendor: 'mistral', apiKey: 'fresh', enabled: true, baseUrl: kept.baseUrl, customModels: kept.customModels, useCheckedModels: true });
+  assert.deepEqual(await connectService(p.deps, 'mistral', 'fresh'), { ok: true });
+  assert.deepEqual(p.saved, ['mistral:fresh']);
+  assert.equal(p.asked.length, 4);
+});
+
 test('a key is checked, and saved only when the provider accepts it', async () => {
   const p = stubProvider({ 'sk-good': 'valid', 'sk-down': 'unreachable', 'sk-500': 'failed' });
   assert.deepEqual(await connectService(p.deps, 'openai', '   '), { ok: false, reason: 'empty' });

@@ -9,6 +9,8 @@ import type { Recording } from '../../voice/dictation';
 import type { speechStream } from '../../voice/service';
 
 export const streams = new WeakMap<Recording, NonNullable<ReturnType<typeof speechStream>>>();
+// Only the manual composer recording owns this approval, pinned at microphone start.
+export const mistralDictation = new WeakMap<Recording, string>();
 
 export async function finishDictation(this: Composer, sendAfter = audioSettings?.stt.autoSend ?? false) {
   const recording = this.recorder;
@@ -27,7 +29,7 @@ export async function finishDictation(this: Composer, sendAfter = audioSettings?
   this.renderBar();
   try {
     audio = await recording.stop();
-    const text = session ? await session.finish() : audio.size < 1000 || recording.hasSound?.() === false ? '' : ((await streams.get(recording)?.finish()) ?? (await hear(place, audio, this.localDictation)));
+    const text = session ? await session.finish() : audio.size < 1000 || recording.hasSound?.() === false ? '' : ((await streams.get(recording)?.finish()) ?? (await hear(place, audio, this.localDictation, mistralDictation.get(recording))));
     if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return;
     if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
     if (!session) draft.commit(text);
@@ -51,5 +53,5 @@ export async function finishDictation(this: Composer, sendAfter = audioSettings?
     this.transcribing = false;
     this.renderBar();
   }
-  if (sendAfter) await this.submit();
+  if (sendAfter && !mistralDictation.has(recording)) await this.submit();
 }

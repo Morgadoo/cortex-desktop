@@ -212,6 +212,11 @@ pub fn pick_cloud(
     if let Some(id) = file.profiles.cloud.get(vendor).and_then(|m| m.get(profile)) {
         return Some(format!("{vendor}/{id}"));
     }
+    if vendor == "mistral" {
+        if let Some(inventory) = providers::mistral::inventory(file) {
+            return inventory.automatic(profile);
+        }
+    }
     let custom = file
         .providers
         .get(vendor)

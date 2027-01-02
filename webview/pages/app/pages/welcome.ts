@@ -18,7 +18,25 @@ import { reloadModels } from '../core/models';
 import { programmer } from '../core/prefs';
 import { MODEL_REFRESH_FAILED } from '../core/provider-save';
 import { changed, navigate, state } from '../core/state';
-import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, localNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
+import {
+  CONNECT_MESSAGE,
+  INITIAL_WHERE,
+  NO_MISTRAL_CHAT,
+  PLACES,
+  STEPS,
+  cloudNotice,
+  localNotice,
+  connectService,
+  finishWelcome,
+  nextStep,
+  previousStep,
+  serviceSave,
+  welcomeResume,
+  workPlace,
+  type Place,
+  type Step,
+  type Where,
+} from '../core/welcome';
 import { composer } from '../chat/composer/current';
 import { welcomeModels } from '../settings/local-models';
 import { hasChatModel } from '../core/welcome';
@@ -351,9 +369,10 @@ export function openWelcome(from: Step = 'place') {
       const vendor = select.value;
       const result = await connectService(
         {
-          check: (v, k) => api.checkProviderKey(v, k),
+          current,
+          check: (v, k) => api.checkProviderKey(v, k, providers.find((p) => p.vendor === v)?.settings.baseUrl),
           save: async (v, k) => {
-            if (current()) await api.saveProvider(serviceSave(v, k, providers.find((p) => p.vendor === v)?.settings));
+            await api.saveProvider(serviceSave(v, k, providers.find((p) => p.vendor === v)?.settings));
           },
         },
         vendor,
@@ -363,7 +382,14 @@ export function openWelcome(from: Step = 'place') {
       check.disabled = false;
       if (result.ok) {
         key.value = '';
-        await reported(reloadModels(), () => MODEL_REFRESH_FAILED).catch(() => undefined);
+        const loaded = await reported(reloadModels(), () => MODEL_REFRESH_FAILED).then(
+          () => true,
+          () => false
+        );
+        if (current() && loaded && vendor === 'mistral' && !state.models.some((m) => m.vendor === vendor)) {
+          clear(status, NO_MISTRAL_CHAT, onward);
+          return;
+        }
         changed();
         if (current()) go(nextStep(step));
         return;

@@ -52,7 +52,7 @@ export function readAloudButton(text: string, chat: string): HTMLButtonElement {
     button.replaceChildren(activity('audio'));
     speaking = { playback: null, button };
     try {
-      const playback = await speakText(text, chat);
+      const playback = await speakText(text, chat, undefined, undefined, true);
       if (speaking?.button !== button) return playback.stop();
       speaking.playback = playback;
       button.replaceChildren(icon('stop', 14));

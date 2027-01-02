@@ -31,10 +31,12 @@ test('text that stays is read by a voice of this computer or not at all', async 
   answer = browser(false);
   await speakText('Words', 'chat-1');
   assert.equal((asked[0] as { chat: string }).chat, 'chat-1');
+  assert.equal((asked[0] as { manual: boolean }).manual, false);
   assert.equal(spoken.pop()?.voice?.name, 'Far');
 
   answer = browser(true);
-  await speakText('Words', 'chat-1');
+  await speakText('Words', 'chat-1', undefined, undefined, true);
+  assert.equal((asked[1] as { manual: boolean }).manual, true);
   assert.equal(spoken.pop()?.voice?.name, 'Near');
 
   voices = [far];

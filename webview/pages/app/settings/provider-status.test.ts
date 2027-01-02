@@ -11,6 +11,26 @@ const settings = { enabled: true, hasKey: true, baseUrl: null, customModels: [] 
 const provider = { vendor: 'mistral', label: 'Mistral', keyUrl: '', local: false, requiresKey: true, defaultBaseUrl: '', envKey: null, settings, ready: true, checksKey: false, lastCall: null } as Provider;
 const since = Date.UTC(2026, 0, 5, 17, 13);
 
+test('Mistral discovery requires a click and an offline refresh keeps the last check visible', async () => {
+  const calls: string[] = [];
+  const invoke = async (name: string, args: { provider: { refreshModels: boolean; apiKey?: string } }) => {
+    calls.push(name);
+    assert.equal(args.provider.refreshModels, true);
+    assert.equal(args.provider.apiKey, undefined);
+    throw 'unreachable';
+  };
+  Object.assign(globalThis, { window: { __TAURI__: { core: { invoke } }, setTimeout } });
+  const card = providerCard({ ...provider, discoveredAt: new Date(since).toISOString() });
+  for (const field of byTag(card, 'input')) Object.assign(field, { value: '', checked: true });
+  const refresh = byTag(card, 'button').find((b) => b.textContent === 'Refresh models')!;
+  assert.deepEqual(calls, []);
+  refresh.fire('click');
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(calls, ['chat_save_provider']);
+  assert.match(card.textContent!, /Models last checked:/);
+  assert.match(card.textContent!, /Could not reach the service/);
+});
+
 test('a saved key says only that the provider is on', () => {
   assert.deepEqual(providerStatus(provider), { words: 'On', tone: '', why: '' });
   assert.equal(providerStatus({ ...provider, ready: false }).words, 'Disabled');
