@@ -24,6 +24,7 @@ const DESK: &str = "echo";
 /// Its tools: `look` and `slow_look` only read, `write` and `slow_write` act. The slow ones never
 /// end.
 struct Desk {
+    ask_on_read: bool,
     vetted: bool,
     reached: Arc<Mutex<Vec<String>>>,
 }
@@ -50,6 +51,11 @@ impl Connector for Desk {
             .map(|name| ToolDefinition {
                 name: name.into(),
                 description: name.into(),
+                policy: if name == "look" && self.ask_on_read {
+                    crate::tools::connector_state::ToolPolicy::Ask
+                } else {
+                    Default::default()
+                },
                 read_only: Some(name.ends_with("look")),
                 ..Default::default()
             })
@@ -88,6 +94,7 @@ pub(super) fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mute
 pub(super) fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String>>> {
     let reached = Arc::new(Mutex::new(Vec::new()));
     host.registry.register(Desk {
+        ask_on_read: false,
         vetted,
         reached: reached.clone(),
     });
@@ -281,4 +288,14 @@ async fn an_old_chat_with_a_call_without_a_result_says_so_too() {
         results(&kept).is_empty(),
         "the saved messages keep their places"
     );
+}
+
+/// A read whose own declaration asks for a card at the registry's gate.
+pub(super) fn declared_ask(host: &TestHost) {
+    host.registry.register(Desk {
+        vetted: true,
+        reached: Arc::default(),
+        ask_on_read: true,
+    });
+    host.registry.set_connector_enabled(DESK, true);
 }
