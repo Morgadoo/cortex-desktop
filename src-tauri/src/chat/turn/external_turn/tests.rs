@@ -15,7 +15,8 @@ use crate::chat::store;
 
 /// A fake ACP agent. Its first argument is its log, the second how it behaves: `load` (it can
 /// load sessions), `noload` (it cannot), `refuse` (it says it can, then refuses), `silent` (it
-/// reports no usage). A prompt with "please write" asks permission first.
+/// reports no usage). A prompt with "please write" asks permission first, and one that ends in
+/// "please wait" says what it used and is never done.
 const FAKE_ACP: &str = r#"
 import json, os, sys, uuid
 log, mode = sys.argv[1], sys.argv[2]
@@ -26,12 +27,12 @@ def upd(s, u): send({"jsonrpc": "2.0", "method": "session/update", "params": {"s
 note({"start": True, "argv": sys.argv, "cwd": os.getcwd(), "env": dict(os.environ)})
 sid, loaded, pending = None, False, None
 authenticated = False
-def answer(pid, text):
+def answer(pid, text, ends=True):
     if mode != "silent":
         upd(sid, {"sessionUpdate": "usage_update", "used": 900, "size": 200000, "cost": {"amount": 0.25 if loaded else 0.10, "currency": "USD"}})
         upd(sid, {"sessionUpdate": "token_usage", "usage": {"totalTokens": 300, "inputTokens": 250, "outputTokens": 50}})
     upd(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Answer to: " + text}})
-    send({"jsonrpc": "2.0", "id": pid, "result": {"stopReason": "end_turn"}})
+    if ends: send({"jsonrpc": "2.0", "id": pid, "result": {"stopReason": "end_turn"}})
 for line in sys.stdin:
     m = json.loads(line)
     meth = m.get("method")
@@ -68,6 +69,9 @@ for line in sys.stdin:
         if text.endswith("please break"):
             upd(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Half an answer"}})
             send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603, "message": "gone"}})
+            continue
+        if text.endswith("please wait"):
+            answer(m["id"], text, False)
             continue
         if authenticated:
             upd(sid, {"sessionUpdate":"plan", "entries":[{"status":"in_progress", "content":"Edit notes"}]})
@@ -201,7 +205,6 @@ impl World {
         };
         let mut runs = crate::chat::traces::runs(self.host.dir.path(), &filter);
         runs.reverse();
-        assert_eq!(runs.len(), 2);
         runs
     }
 
@@ -414,6 +417,7 @@ async fn an_acp_task_runs_in_its_worktree_and_resumes_its_session() {
     assert_eq!(task.agent_usage.runs, 2);
     // Each turn has its own part in the traces, which add up to the same.
     let runs = w.traced();
+    assert_eq!(runs.len(), 2);
     let costs: Vec<_> = runs.iter().map(|r| (r.cost * 100.0).round()).collect();
     assert_eq!(costs, [10.0, 15.0]);
     for run in runs {
@@ -446,6 +450,35 @@ async fn what_an_agent_said_before_it_failed_stays_in_the_chat() {
     let chat = store::load_conversation(w.host.dir.path(), &w.task.conversations[0]).unwrap();
     let last = chat.messages.last().map(crate::chat::context::message_text);
     assert_eq!(last.as_deref(), Some("Half an answer"));
+    // It ended before it was asked what it used: that is not known, and its time is.
+    let runs = w.traced();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].outcome.as_deref(), Some("error"));
+    assert_eq!((runs[0].tokens, runs[0].estimate), (None, None));
+    assert!(runs[0].millis.is_some());
+}
+
+/// What it had reported by the time the person pressed Stop counts; the rest is not known.
+#[tokio::test]
+async fn a_stopped_agent_keeps_what_it_had_reported() {
+    for (mode, tokens, cost) in [("load", Some(300), Some(0.10)), ("silent", None, None)] {
+        let Some(w) = World::new(mode) else { return };
+        let stop = async {
+            while !w.host.streamed_text().contains("please wait") {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert!(w.host.state.cancel(&w.task.conversations[0]));
+        };
+        let (stopped, ()) = tokio::join!(w.send("please wait"), stop);
+        assert!(stopped.unwrap());
+        let runs = w.traced();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].outcome.as_deref(), Some("cancelled"));
+        assert!(runs[0].millis.is_some());
+        assert_eq!(runs[0].tokens, tokens);
+        assert_eq!(runs[0].cost, cost.unwrap_or_default());
+        assert_eq!(runs[0].estimate, cost.map(|_| 0.0));
+    }
 }
 
 #[tokio::test]
@@ -555,6 +588,7 @@ async fn an_agent_that_reports_nothing_leaves_the_cost_unknown() {
     assert_eq!((usage.runs, usage.unmeasured), (2, 2));
     assert_eq!(usage.tokens, None);
     assert!(usage.costs.is_empty());
+    assert_eq!(w.traced().len(), 2);
     for run in w.traced() {
         assert_eq!((run.tokens, run.estimate), (None, None), "not known");
         assert!(run.millis.is_some());

@@ -191,4 +191,23 @@ mod tests {
         );
         assert!(left_this_month(d, &Agent::default()).is_none());
     }
+
+    /// A program in place of a model has its cost only in the traces, and it counts there once.
+    #[test]
+    fn what_a_program_reported_counts_once() {
+        use crate::chat::traces;
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let mut c = crate::chat::store::Conversation::new("c1".into(), None, None);
+        c.agent_id = Some("brief".into());
+        crate::chat::store::save_conversation(d, &c).unwrap();
+        for (run, cost) in [("r1", Some(1.0)), ("r2", Some(0.5)), ("r3", None)] {
+            traces::start_run(d, run, "c1", Some("brief"), "agentcli/claude");
+            traces::reported(d, run, Some(300), cost);
+        }
+        assert!((spent_this_month(d, "brief") - 1.5).abs() < 1e-9);
+        assert_eq!(spent_this_month(d, "another"), 0.0);
+        // The agent's page counts chats, not runs.
+        assert_eq!(spend_this_month(d)["brief"].runs, 1);
+    }
 }
