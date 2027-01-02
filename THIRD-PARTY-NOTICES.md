@@ -175,6 +175,12 @@ Cortex's program also contains these libraries, unmodified. Each address gives t
 | `option-ext` | 0.2.0 | https://crates.io/api/v1/crates/option-ext/0.2.0/download |
 | Eigen, in sherpa-onnx's own code | 5.0.1 | https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz |
 
+ONNX Runtime 1.28.2, which sherpa-onnx contains, has an Eigen of its own, which is modified:
+
+- Its source is commit `1d8b82b0740839c0de7f1242a3585e3390ff5f33`: https://github.com/eigen-mirror/eigen/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33.zip
+- ONNX Runtime's build applies two patches to it: https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/cmake/patches/eigen/s390x-build.patch and https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/cmake/patches/eigen/s390x-build-werror.patch
+- They change `Complex.h`, `MathFunctions.h` and `PacketMath.h` in `Eigen/src/Core/arch/ZVector/`, which are for IBM's s390x processors, and `Eigen/src/Core/RandomImpl.h`, where the new code is for big-endian processors only. Cortex is not built for either.
+
 ## Chart.js
 
 Mini apps can draw charts with [Chart.js](https://www.chartjs.org) 4.6.3, bundled from the npm package `chart.js` (pinned in `package.json`) into `vendor/chart.js` by `scripts/build-webview.mjs` and served by the app at `/_vendor/chart.js`, so apps work offline. It includes `@kurkle/color` 0.6.6, under the MIT licence.

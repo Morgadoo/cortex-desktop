@@ -24,6 +24,15 @@
       ]
     },
     {
+      "name": "Eigen, modified (in ONNX Runtime, in sherpa-onnx)",
+      "version": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+      "licence": "MPL-2.0 AND BSD-3-Clause",
+      "texts": [
+        "eigen-MPL2",
+        "eigen-BSD"
+      ]
+    },
+    {
       "name": "hclust-cpp (in sherpa-onnx)",
       "version": "2026-02-25",
       "licence": "BSD-2-Clause",
@@ -206,6 +215,14 @@
       ]
     },
     {
+      "name": "Arm Optimized Routines (in whisper.cpp)",
+      "version": "1.8.3",
+      "licence": "MIT OR Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "llama-arm-routines"
+      ]
+    },
+    {
       "name": "base64.hpp (in llama.cpp)",
       "version": "b13382",
       "licence": "Unlicense",
@@ -216,6 +233,14 @@
     {
       "name": "FP16 (in llama.cpp)",
       "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-FP16"
+      ]
+    },
+    {
+      "name": "FP16 (in whisper.cpp)",
+      "version": "1.8.3",
       "licence": "MIT",
       "texts": [
         "llama-FP16"
@@ -263,7 +288,7 @@
       ]
     },
     {
-      "name": "llama-brand, in the page (in llama.cpp)",
+      "name": "llama-brand (https://github.com/ggml-org/llama-brand), in the page (in llama.cpp)",
       "version": "0.1.0",
       "licence": "CC-BY-NC-4.0 with a further permission, AND MIT AND OFL-1.1",
       "texts": [
@@ -295,6 +320,1140 @@
       "licence": "MIT",
       "texts": [
         "llama-ui-nerdamer-prime"
+      ]
+    },
+    {
+      "name": "@cfworker/json-schema, in the page (in llama.cpp)",
+      "version": "4.1.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/cfworker-json-schema"
+      ]
+    },
+    {
+      "name": "@codemirror/commands, in the page (in llama.cpp)",
+      "version": "6.11.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/codemirror-commands"
+      ]
+    },
+    {
+      "name": "@codemirror/lang-markdown, in the page (in llama.cpp)",
+      "version": "6.5.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/codemirror-commands"
+      ]
+    },
+    {
+      "name": "@codemirror/language, in the page (in llama.cpp)",
+      "version": "6.13.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/codemirror-commands"
+      ]
+    },
+    {
+      "name": "@codemirror/state, in the page (in llama.cpp)",
+      "version": "6.7.6",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/codemirror-commands"
+      ]
+    },
+    {
+      "name": "@codemirror/view, in the page (in llama.cpp)",
+      "version": "6.43.15",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/codemirror-commands"
+      ]
+    },
+    {
+      "name": "@floating-ui/core, in the page (in llama.cpp)",
+      "version": "1.8.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/floating-ui-core"
+      ]
+    },
+    {
+      "name": "@floating-ui/dom, in the page (in llama.cpp)",
+      "version": "1.8.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/floating-ui-core"
+      ]
+    },
+    {
+      "name": "@floating-ui/utils, in the page (in llama.cpp)",
+      "version": "0.2.12",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/floating-ui-core"
+      ]
+    },
+    {
+      "name": "@lezer/common, in the page (in llama.cpp)",
+      "version": "1.5.5",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/lezer-common"
+      ]
+    },
+    {
+      "name": "@lezer/highlight, in the page (in llama.cpp)",
+      "version": "1.2.5",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/lezer-common"
+      ]
+    },
+    {
+      "name": "@lezer/markdown, in the page (in llama.cpp)",
+      "version": "1.8.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/lezer-markdown"
+      ]
+    },
+    {
+      "name": "@lucide/svelte, in the page (in llama.cpp)",
+      "version": "1.46.0",
+      "licence": "ISC AND MIT",
+      "texts": [
+        "llama-ui/lucide-svelte"
+      ]
+    },
+    {
+      "name": "@marijn/find-cluster-break, in the page (in llama.cpp)",
+      "version": "1.0.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/marijn-find-cluster-break"
+      ]
+    },
+    {
+      "name": "@modelcontextprotocol/client, in the page (in llama.cpp)",
+      "version": "2.4.0",
+      "licence": "Apache-2.0",
+      "texts": [
+        "llama-ui/modelcontextprotocol-client"
+      ]
+    },
+    {
+      "name": "@modelcontextprotocol/core, in the page (in llama.cpp)",
+      "version": "2.4.0",
+      "licence": "Apache-2.0",
+      "texts": [
+        "llama-ui/modelcontextprotocol-client"
+      ]
+    },
+    {
+      "name": "@sveltejs/kit, in the page (in llama.cpp)",
+      "version": "3.2.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/sveltejs-kit"
+      ]
+    },
+    {
+      "name": "@tailwindcss/forms, in the page (in llama.cpp)",
+      "version": "0.5.10",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tailwindcss"
+      ]
+    },
+    {
+      "name": "@tailwindcss/typography, in the page (in llama.cpp)",
+      "version": "0.5.20",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tailwindcss"
+      ]
+    },
+    {
+      "name": "@ungap/structured-clone, in the page (in llama.cpp)",
+      "version": "1.4.0",
+      "licence": "ISC",
+      "texts": [
+        "llama-ui/ungap-structured-clone"
+      ]
+    },
+    {
+      "name": "bail, in the page (in llama.cpp)",
+      "version": "2.0.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "bits-ui, in the page (in llama.cpp)",
+      "version": "2.18.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bits-ui"
+      ]
+    },
+    {
+      "name": "ccount, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "character-entities-html4, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "character-entities-legacy, in the page (in llama.cpp)",
+      "version": "3.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "clsx, in the page (in llama.cpp)",
+      "version": "2.1.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/clsx"
+      ]
+    },
+    {
+      "name": "comma-separated-tokens, in the page (in llama.cpp)",
+      "version": "2.0.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "content-type, in the page (in llama.cpp)",
+      "version": "1.0.5",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/content-type"
+      ]
+    },
+    {
+      "name": "decode-named-character-reference, in the page (in llama.cpp)",
+      "version": "1.3.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "devalue, in the page (in llama.cpp)",
+      "version": "5.9.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/devalue"
+      ]
+    },
+    {
+      "name": "devlop, in the page (in llama.cpp)",
+      "version": "1.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/devlop"
+      ]
+    },
+    {
+      "name": "dexie, in the page (in llama.cpp)",
+      "version": "4.4.3",
+      "licence": "Apache-2.0",
+      "texts": [
+        "llama-ui/dexie",
+        "llama-ui/dexie-notice"
+      ]
+    },
+    {
+      "name": "dompurify, in the page (in llama.cpp)",
+      "version": "3.4.17",
+      "licence": "(MPL-2.0 OR Apache-2.0)",
+      "texts": [
+        "simple-sentencepiece",
+        "MPL-2.0"
+      ]
+    },
+    {
+      "name": "escape-string-regexp, in the page (in llama.cpp)",
+      "version": "5.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/is-plain-obj"
+      ]
+    },
+    {
+      "name": "eventsource, in the page (in llama.cpp)",
+      "version": "3.0.7",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/eventsource"
+      ]
+    },
+    {
+      "name": "eventsource-parser, in the page (in llama.cpp)",
+      "version": "3.1.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/eventsource-parser"
+      ]
+    },
+    {
+      "name": "extend, in the page (in llama.cpp)",
+      "version": "3.0.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/extend"
+      ]
+    },
+    {
+      "name": "fflate, in the page (in llama.cpp)",
+      "version": "0.8.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/fflate"
+      ]
+    },
+    {
+      "name": "hast-util-from-dom, in the page (in llama.cpp)",
+      "version": "5.0.1",
+      "licence": "ISC",
+      "texts": [
+        "llama-ui/hast-util-from-dom"
+      ]
+    },
+    {
+      "name": "hast-util-from-html-isomorphic, in the page (in llama.cpp)",
+      "version": "2.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/hast-util-from-html-isomorphic"
+      ]
+    },
+    {
+      "name": "hast-util-parse-selector, in the page (in llama.cpp)",
+      "version": "4.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "hast-util-to-html, in the page (in llama.cpp)",
+      "version": "9.0.6",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "hast-util-to-text, in the page (in llama.cpp)",
+      "version": "4.0.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "hast-util-whitespace, in the page (in llama.cpp)",
+      "version": "3.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "hastscript, in the page (in llama.cpp)",
+      "version": "9.0.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "highlight.js, in the page (in llama.cpp)",
+      "version": "11.11.1",
+      "licence": "BSD-3-Clause",
+      "texts": [
+        "llama-ui/highlight.js"
+      ]
+    },
+    {
+      "name": "html-void-elements, in the page (in llama.cpp)",
+      "version": "3.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "inline-style-parser, in the page (in llama.cpp)",
+      "version": "0.2.7",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/inline-style-parser"
+      ]
+    },
+    {
+      "name": "is-plain-obj, in the page (in llama.cpp)",
+      "version": "4.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/is-plain-obj"
+      ]
+    },
+    {
+      "name": "katex, in the page (in llama.cpp)",
+      "version": "0.19.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/katex"
+      ]
+    },
+    {
+      "name": "longest-streak, in the page (in llama.cpp)",
+      "version": "3.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/longest-streak"
+      ]
+    },
+    {
+      "name": "lowlight, in the page (in llama.cpp)",
+      "version": "3.3.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "markdown-table, in the page (in llama.cpp)",
+      "version": "3.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-find-and-replace, in the page (in llama.cpp)",
+      "version": "3.0.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-from-markdown, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm, in the page (in llama.cpp)",
+      "version": "3.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-autolink-literal, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-footnote, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-strikethrough, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-table, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-task-list-item, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-math, in the page (in llama.cpp)",
+      "version": "3.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-math"
+      ]
+    },
+    {
+      "name": "mdast-util-newline-to-break, in the page (in llama.cpp)",
+      "version": "2.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-newline-to-break"
+      ]
+    },
+    {
+      "name": "mdast-util-phrasing, in the page (in llama.cpp)",
+      "version": "4.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-phrasing"
+      ]
+    },
+    {
+      "name": "mdast-util-to-hast, in the page (in llama.cpp)",
+      "version": "13.2.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "mdast-util-to-markdown, in the page (in llama.cpp)",
+      "version": "2.2.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mdast-util-to-string, in the page (in llama.cpp)",
+      "version": "4.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "micromark, in the page (in llama.cpp)",
+      "version": "4.0.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-core-commonmark, in the page (in llama.cpp)",
+      "version": "2.0.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm, in the page (in llama.cpp)",
+      "version": "3.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-math"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-autolink-literal, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-math"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-footnote, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/micromark-extension-gfm-footnote"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-strikethrough, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-math"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-table, in the page (in llama.cpp)",
+      "version": "2.1.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-task-list-item, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-math"
+      ]
+    },
+    {
+      "name": "micromark-extension-math, in the page (in llama.cpp)",
+      "version": "3.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-math"
+      ]
+    },
+    {
+      "name": "micromark-factory-destination, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-factory-label, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-factory-space, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-factory-title, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-factory-whitespace, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-character, in the page (in llama.cpp)",
+      "version": "2.1.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-chunked, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-classify-character, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-combine-extensions, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-decode-numeric-character-reference, in the page (in llama.cpp)",
+      "version": "2.0.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-decode-string, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-edit-map, in the page (in llama.cpp)",
+      "version": "1.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-html-tag-name, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-normalize-identifier, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-resolve-all, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-sanitize-uri, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "micromark-util-subtokenize, in the page (in llama.cpp)",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "mode-watcher, in the page (in llama.cpp)",
+      "version": "1.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mode-watcher"
+      ]
+    },
+    {
+      "name": "pdfjs-dist, in the page (in llama.cpp)",
+      "version": "5.4.54",
+      "licence": "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MIT",
+      "texts": [
+        "llama-ui/pdfjs-dist",
+        "llama-ui/pdfjs-dist-pdfjs-openjpeg",
+        "llama-ui/pdfjs-dist-openjpeg",
+        "llama-ui/pdfjs-dist-pdfjs-qcms",
+        "llama-ui/pdfjs-dist-qcms"
+      ]
+    },
+    {
+      "name": "pele, in the page (in llama.cpp)",
+      "version": "1.13.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/pele"
+      ]
+    },
+    {
+      "name": "pkce-challenge, in the page (in llama.cpp)",
+      "version": "5.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/pkce-challenge"
+      ]
+    },
+    {
+      "name": "property-information, in the page (in llama.cpp)",
+      "version": "7.2.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/property-information"
+      ]
+    },
+    {
+      "name": "rehype-katex, in the page (in llama.cpp)",
+      "version": "7.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/remark-math"
+      ]
+    },
+    {
+      "name": "rehype-stringify, in the page (in llama.cpp)",
+      "version": "10.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/rehype-stringify"
+      ]
+    },
+    {
+      "name": "remark, in the page (in llama.cpp)",
+      "version": "15.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/remark"
+      ]
+    },
+    {
+      "name": "remark-breaks, in the page (in llama.cpp)",
+      "version": "4.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/mdast-util-newline-to-break"
+      ]
+    },
+    {
+      "name": "remark-gfm, in the page (in llama.cpp)",
+      "version": "4.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "remark-math, in the page (in llama.cpp)",
+      "version": "6.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/remark-math"
+      ]
+    },
+    {
+      "name": "remark-parse, in the page (in llama.cpp)",
+      "version": "11.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/remark"
+      ]
+    },
+    {
+      "name": "remark-rehype, in the page (in llama.cpp)",
+      "version": "11.1.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "remark-stringify, in the page (in llama.cpp)",
+      "version": "11.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/remark"
+      ]
+    },
+    {
+      "name": "rolldown, its loader, in the page (in llama.cpp)",
+      "version": "1.2.18",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/rolldown"
+      ]
+    },
+    {
+      "name": "runed, in the page (in llama.cpp)",
+      "version": "0.23.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/runed"
+      ]
+    },
+    {
+      "name": "runed, in the page (in llama.cpp)",
+      "version": "0.25.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/runed"
+      ]
+    },
+    {
+      "name": "runed, in the page (in llama.cpp)",
+      "version": "0.28.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/runed"
+      ]
+    },
+    {
+      "name": "runed, in the page (in llama.cpp)",
+      "version": "0.35.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/runed"
+      ]
+    },
+    {
+      "name": "space-separated-tokens, in the page (in llama.cpp)",
+      "version": "2.0.2",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "stringify-entities, in the page (in llama.cpp)",
+      "version": "4.0.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/longest-streak"
+      ]
+    },
+    {
+      "name": "style-mod, in the page (in llama.cpp)",
+      "version": "4.1.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/style-mod"
+      ]
+    },
+    {
+      "name": "style-to-object, in the page (in llama.cpp)",
+      "version": "1.0.14",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/style-to-object"
+      ]
+    },
+    {
+      "name": "svelte, in the page (in llama.cpp)",
+      "version": "5.57.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/svelte"
+      ]
+    },
+    {
+      "name": "svelte-sonner, in the page (in llama.cpp)",
+      "version": "1.1.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/svelte-sonner"
+      ]
+    },
+    {
+      "name": "svelte-toolbelt, in the page (in llama.cpp)",
+      "version": "0.10.7",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/runed"
+      ]
+    },
+    {
+      "name": "svelte-toolbelt, in the page (in llama.cpp)",
+      "version": "0.7.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/runed"
+      ]
+    },
+    {
+      "name": "tabbable, in the page (in llama.cpp)",
+      "version": "6.5.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tabbable"
+      ]
+    },
+    {
+      "name": "tailwind-merge, in the page (in llama.cpp)",
+      "version": "3.6.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tailwind-merge"
+      ]
+    },
+    {
+      "name": "tailwind-variants, in the page (in llama.cpp)",
+      "version": "3.3.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tailwind-variants"
+      ]
+    },
+    {
+      "name": "tailwindcss, in the page (in llama.cpp)",
+      "version": "4.3.5",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tailwindcss"
+      ]
+    },
+    {
+      "name": "trim-lines, in the page (in llama.cpp)",
+      "version": "3.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/longest-streak"
+      ]
+    },
+    {
+      "name": "trough, in the page (in llama.cpp)",
+      "version": "2.2.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/trough"
+      ]
+    },
+    {
+      "name": "tw-animate-css, in the page (in llama.cpp)",
+      "version": "1.4.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/tw-animate-css"
+      ]
+    },
+    {
+      "name": "unified, in the page (in llama.cpp)",
+      "version": "11.0.5",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/unified"
+      ]
+    },
+    {
+      "name": "unist-util-is, in the page (in llama.cpp)",
+      "version": "6.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/unist-util-is"
+      ]
+    },
+    {
+      "name": "unist-util-position, in the page (in llama.cpp)",
+      "version": "5.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "unist-util-stringify-position, in the page (in llama.cpp)",
+      "version": "4.0.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "unist-util-visit, in the page (in llama.cpp)",
+      "version": "5.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/bail"
+      ]
+    },
+    {
+      "name": "unist-util-visit-parents, in the page (in llama.cpp)",
+      "version": "6.1.0",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "vaul-svelte, in the page (in llama.cpp)",
+      "version": "1.0.0-next.7",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/vaul-svelte"
+      ]
+    },
+    {
+      "name": "vfile, in the page (in llama.cpp)",
+      "version": "6.0.3",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/unified"
+      ]
+    },
+    {
+      "name": "vfile-message, in the page (in llama.cpp)",
+      "version": "4.0.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/decode-named-character-reference"
+      ]
+    },
+    {
+      "name": "vite, its loader, in the page (in llama.cpp)",
+      "version": "8.3.6",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/vite"
+      ]
+    },
+    {
+      "name": "w3c-keyname, in the page (in llama.cpp)",
+      "version": "2.2.8",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/w3c-keyname"
+      ]
+    },
+    {
+      "name": "web-namespaces, in the page (in llama.cpp)",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
+      ]
+    },
+    {
+      "name": "zod, in the page (in llama.cpp)",
+      "version": "4.6.7",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/zod"
+      ]
+    },
+    {
+      "name": "zwitch, in the page (in llama.cpp)",
+      "version": "2.0.4",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui/comma-separated-tokens"
       ]
     },
     {
