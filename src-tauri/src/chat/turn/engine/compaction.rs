@@ -58,6 +58,17 @@ pub(super) fn due(
     }
 }
 
+/// The tokens past which [`due`] summarises this chat by itself once the person writes again, for
+/// the context view. `None` while there is nothing older to summarise.
+pub(in crate::chat) fn summarizes_past(chat: &Conversation, window: u64) -> Option<u64> {
+    let covered = chat.summary.as_ref().map_or(0, |s| s.upto);
+    let next = [chat.messages.as_slice(), &[Message::user("")]].concat();
+    let between = context::compaction_point(&next, covered)
+        .map(|_| (window as f64 * context::COMPACT_AT) as u64);
+    let fold = super::fold::by_itself_past(&next, covered, window);
+    between.into_iter().chain(fold).min()
+}
+
 pub(super) async fn compact_if_needed(
     host: &dyn Host,
     (model, reference, (run, step)): (&DynModel<Completion>, &str, (&str, usize)),
@@ -176,5 +187,75 @@ pub(super) async fn compact_if_needed(
                 false => Compaction::Failed,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rig_core::completion::message::{AssistantContent, AssistantMessage, CallId, ToolName};
+
+    /// A chat with a question for each of `steps`, and that many steps before its answer.
+    fn chat(steps: &[usize]) -> Conversation {
+        let mut c = Conversation::new("chat-1".into(), None, Some("mock/main".into()));
+        for (question, steps) in steps.iter().enumerate() {
+            c.messages.push(Message::user("Look into it."));
+            for step in 0..*steps {
+                let (id, tool) = (
+                    format!("c{question}-{step}"),
+                    ToolName::new("fs_read").unwrap(),
+                );
+                let call = AssistantContent::tool_call(&id, tool.clone(), serde_json::json!({}));
+                c.messages
+                    .push(Message::Assistant(AssistantMessage::new(vec![call])));
+                c.messages.push(Message::tool_result(
+                    CallId::from_wire(id),
+                    tool,
+                    "x".repeat(8_000),
+                ));
+            }
+            c.messages.push(Message::assistant("Done."));
+        }
+        c
+    }
+
+    #[test]
+    fn the_context_view_gets_the_mark_at_which_the_engine_summarises() {
+        for (steps, window, past) in [
+            // Older questions: 60 % of the window, or 95 % of the fold's room when that is less.
+            (&[20, 20, 20][..], 200_000, Some(120_000)),
+            (&[20, 20, 20], 1_000_000, Some(190_000)),
+            // One long request has no older question, so only its steps can be folded.
+            (&[60], 200_000, Some(190_000)),
+            (&[60], 1_000_000, Some(190_000)),
+            // Few messages: two exchanges are enough, one leaves nothing older.
+            (&[0, 0], 200_000, Some(120_000)),
+            (&[0], 200_000, None),
+            (&[], 200_000, None),
+        ] {
+            let mut c = chat(steps);
+            assert_eq!(summarizes_past(&c, window), past, "{steps:?} of {window}");
+            // What the engine does with the next message, just at the mark and just past it.
+            c.messages.push(Message::user("Next"));
+            let mut at = |tokens| {
+                c.usage.context_tokens = tokens;
+                due(&c, window, &TurnRequest::default(), 0).is_some()
+            };
+            match past {
+                Some(past) => assert_eq!((at(past), at(past + 1)), (false, true), "{steps:?}"),
+                None => assert!(!at(window), "{steps:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_summarised_already_moves_the_mark() {
+        let mut c = chat(&[0, 0]);
+        c.summary = Some(context::Summary {
+            text: "note".into(),
+            upto: 2,
+            created_at: Utc::now(),
+        });
+        assert_eq!(summarizes_past(&c, 200_000), None);
     }
 }

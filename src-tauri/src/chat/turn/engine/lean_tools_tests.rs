@@ -147,6 +147,24 @@ async fn a_tool_that_waits_is_found_loaded_and_called() {
         .any(|n| n == builtins::USAGE_STATS));
 }
 
+/// With nothing connected, the request that goes out offers a routine the web and nothing else.
+#[tokio::test]
+async fn a_request_offers_a_routine_only_what_is_connected() {
+    let (host, model) = host_with(vec![says("Olá!")]);
+    run(&host, &request("Olá", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let sent = serde_json::to_value(&model.requests()[0].tools).unwrap();
+    let mut tools = sent.as_array().unwrap().iter();
+    let schedule = tools
+        .find(|t| t["name"] == builtins::SCHEDULE_TASK)
+        .unwrap();
+    assert_eq!(
+        schedule["parameters"]["properties"]["connections"]["items"]["enum"],
+        json!(["web"])
+    );
+}
+
 /// A message about a reminder needs no loading: the task list is core.
 #[tokio::test]
 async fn a_reminder_reaches_the_task_list_at_once() {

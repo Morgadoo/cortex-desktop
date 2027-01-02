@@ -225,7 +225,7 @@ fn scheduled_tool(out: &mut Vec<ChatTool>) {
                 "day_of_month": { "type": "integer", "minimum": 1, "maximum": 31 },
                 "date": { "type": "string", "description": "Once: YYYY-MM-DD." },
                 "agent": { "type": "string", "description": "Name of an agent to run it as, if the user named one." },
-                "connections": { "type": "array", "items": { "type": "string", "enum": ["email", "calendar", "files", "web"] }, "description": "Only what a run cannot do anything at all without: it will not start while one is not connected. Leave out for a service the work merely mentions, or must not use." },
+                "connections": { "type": "array", "items": { "type": "string", "enum": ["email", "calendar", "files", "web"] }, "description": "Only what a run cannot do anything at all without: it will not start while one is not connected. Leave out for a service the work merely mentions, or must not use. Only what is connected is listed: if the work needs another, tell the user to connect it." },
                 "in_this_chat": { "type": "boolean", "description": "Run in this conversation, with its context, instead of a new one: for follow-ups on what is being discussed here (\"check this again tomorrow\")." }
             },
             "required": ["title", "prompt", "frequency", "time"]
@@ -521,7 +521,7 @@ fn review_tools(out: &mut Vec<ChatTool>) {
     ));
     out.push(tool(
         USAGE_STATS,
-        "Your own recent activity, measured: runs, cost, and per tool and model how often each was          used, how often it failed, was stopped or did not run, and how long it took (average, median, 95th percentile; null: not known). No messages or results, only numbers. Use it          when the user asks what you have been doing or spending, or to see which tools work. \
+        "Usage statistics of your own recent activity: runs, cost, and per tool and model how often each was used, how often it failed, was stopped or did not run, and how long it took (average, median, 95th percentile; null: not known). No messages or results, only numbers. Use it when the user asks what you have been doing or spending, or to see which tools work. \
          With `artifact` (kind:id, e.g. skill:summarize, script_tool:count_words, tool:web_search), \
          that one thing: how often it was offered and used, and its score.",
         json!({

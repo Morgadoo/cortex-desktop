@@ -111,6 +111,11 @@ export async function reviewModelCard(): Promise<HTMLElement> {
         ? "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer."
         : "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review."
     ),
+    h(
+      'p',
+      { class: 'muted' },
+      'In Automatic, the model you choose here also reads the steps about to run and what you wrote in the chat, with the files of your latest message. A cloud model gets this also when the chat uses a model on this computer, except your earlier messages.'
+    ),
     select
   );
 }
@@ -330,7 +335,7 @@ export function providerCard(provider: Provider): HTMLElement {
     placeholder: provider.settings.hasKey ? '•••••••• saved in keychain' : provider.envKey ? `Using ${provider.envKey} from the environment variables` : provider.requiresKey ? 'API key' : 'API key (optional)',
     autocomplete: 'off',
   });
-  const baseUrl = h('input', { class: 'input', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
+  const baseUrl = h('input', { class: 'input', dir: 'ltr', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
   const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'Local models, e.g. llama3.2, qwen3:8b' : 'Model names from your provider, separated by commas' });
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
   const result = h('p', { class: 'hint', 'aria-live': 'polite' }, provider.lastCall?.why ?? '');

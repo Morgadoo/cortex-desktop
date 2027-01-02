@@ -195,7 +195,7 @@ fn apply(
 ) -> bool {
     match command {
         Command::Stop => state.cancel(id),
-        Command::Steer { text } => valid(&text) && state.steer(id, text),
+        Command::Steer { text } => valid(&text) && state.steer(id, text, false),
         Command::Queue { text } => {
             valid(&text)
                 && queue.is_some_and(|q| {

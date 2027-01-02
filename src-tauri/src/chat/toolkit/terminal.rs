@@ -392,7 +392,9 @@ impl Terminals {
             let _ = tokio::time::timeout(LAST_LINES, read).await;
             if let Some(words) = words {
                 let failed = status == CommandStatus::Exited && code != Some(0);
-                for line in words.told(failed) {
+                let output = || terminals.get(&watch_id).map(|view| view.output);
+                let output = failed.then(|| output().unwrap_or_default());
+                for line in words.told(output).await {
                     terminals.append(&watch_id, &format!("{line}\n"));
                 }
             }

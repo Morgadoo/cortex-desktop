@@ -7,9 +7,13 @@ import { leave } from './motion';
 /** What Tab can reach inside a dialog, as shown. */
 function focusables(box: HTMLElement): HTMLElement[] {
   return [...box.querySelectorAll<HTMLElement>('summary, button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
-    (el) => el.getClientRects().length > 0
+    // What is in a folded section still has its boxes in WebKit.
+    (el) => el.getClientRects().length > 0 && !el.closest('details:not([open]) > :not(summary), [inert]')
   );
 }
+
+/** GTK names Shift+Tab ISO_Left_Tab, which the page gets as "Unidentified": the code counts too. */
+export const isTab = (e: KeyboardEvent) => e.key === 'Tab' || e.code === 'Tab';
 
 let dialogIds = 0;
 /** The open popover's close, so the next one to open closes it properly. */
@@ -49,7 +53,7 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false, c
         // Taken: Esc closes this dialog and does nothing else (not stop a reply, `chat/esc-order.ts`).
         e.preventDefault();
         if (canDismiss()) close();
-      } else if (e.key === 'Tab') trapTab(box, e);
+      } else if (isTab(e)) trapTab(box, e);
     };
     box.append(build(close));
     const heading = box.querySelector<HTMLElement>('h1, h2, h3');
@@ -67,8 +71,10 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false, c
   });
 }
 
-/** Tab from the last control goes to the notice's, if there is one, and then to the first; Shift+Tab the other way. */
-function trapTab(box: HTMLElement, e: KeyboardEvent) {
+/** Tab from the last control goes to the notice's, if there is one, and then to the first; Shift+Tab the other way. A menu over the window has an order of its own up to its ends. */
+export function trapTab(box: HTMLElement, e: KeyboardEvent) {
+  const menu = document.activeElement?.closest<HTMLElement>('.popover');
+  if (menu && focusables(menu).slice(e.shiftKey ? 0 : -1)[0] !== document.activeElement) return;
   const own = focusables(box);
   const notice = document.querySelector<HTMLElement>('.toast:not(.leaving)');
   const controls = [...own, ...(notice ? focusables(notice) : [])];
