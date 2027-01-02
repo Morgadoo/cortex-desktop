@@ -335,7 +335,7 @@ export function providerCard(provider: Provider): HTMLElement {
     placeholder: provider.settings.hasKey ? '•••••••• saved in keychain' : provider.envKey ? `Using ${provider.envKey} from the environment variables` : provider.requiresKey ? 'API key' : 'API key (optional)',
     autocomplete: 'off',
   });
-  const baseUrl = h('input', { class: 'input', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
+  const baseUrl = h('input', { class: 'input', dir: 'ltr', name: 'baseUrl', 'aria-label': 'Base URL', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });
   const models = h('input', { class: 'input', value: provider.settings.customModels.join(', '), placeholder: provider.local ? 'Local models, e.g. llama3.2, qwen3:8b' : 'Model names from your provider, separated by commas' });
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
   const result = h('p', { class: 'hint', 'aria-live': 'polite' }, provider.lastCall?.why ?? '');

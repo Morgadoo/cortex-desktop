@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- The icon beside a link in a reply, and the preview when the pointer rests on it, are fetched only for what the reply really used, such as its search results and the pages it read. Any other link shows a letter and its address, and nothing is contacted. Addresses of your computer and your network are refused, and nothing is fetched through a proxy of the system. Sources no longer lists links that the model only wrote, also in chats you already have.
 - In Automatic, the reviewer model that you chose also reads what you wrote earlier in the chat, so a condition such as “ask me before you delete anything” still counts later and after Continue. Only your own words count. Settings say what it reads.
 - When you stop a reply, or Cortex closes in the middle of one, each step says what is known: finished, not started, or perhaps done in part. The assistant is told the same, so it keeps what was finished and checks before it does the rest again.
 - What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
@@ -69,6 +70,7 @@
 - A list, chat or skill that was damaged on one computer no longer replaces the good one on your others when they sync. Cortex takes the good copy and sets the damaged file aside. If there is no good copy, it leaves the file as it is and says in Settings which one is damaged. The rest syncs.
 - With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
 - With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
+- The messages that the message box offers again (Up and Ctrl+R) are now encrypted with your chats when encryption is on. They leave with the last chat that has them when it is deleted for good, and “Delete all chats…” clears them. Confidential chats no longer add to them. What was there is moved the first time you open this version.
 - When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
 - A button on a message acts on the message you see. If the chat changed on another device or in another window, Cortex does nothing, says so and shows the chat again. Before, it could delete or edit another message.
 - Deleting a message after you pressed Continue now removes the question and the whole reply. Before, half of the reply stayed in the chat. A reply that failed also leaves the screen when you delete it. A box in the first half can now be ticked too.
@@ -159,6 +161,8 @@
 - A click on a button of the message box or of the bar above the chat no longer gets lost when a reply starts or ends at that moment, and the keyboard stays on the button. If Send turns into Stop under your finger, or Stop into Send, nothing happens.
 - The same goes for the list of chats, its menus and the rest of the sidebar. A long list is also drawn again much faster.
 - In the window to edit a tool, the test input reads from left to right in Arabic too, and "Testing…" is in your language.
+- Tab and Shift+Tab stay in the window that is open, also past a folded section, and go through a menu that is open over it.
+- In Arabic, code, addresses and commands in a field read from left to right. A tool's name and description follow the language they are written in.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
@@ -176,6 +180,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- “Usage and context” answers first how full a chat is and what it cost. Under that, a bar shows what your next message carries, in a few groups in everyday words that open to the exact parts. It says when older messages are summed up, and when a model's size or price is not known.
 - Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
 - When the assistant wants to push, the card says which address the work goes to, or that Cortex cannot tell. If the address changes while the card waits, nothing is pushed.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.

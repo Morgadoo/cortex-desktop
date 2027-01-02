@@ -274,4 +274,3 @@ html[data-column="full"] :is(.chat-column, .chat-bottom) { max-width: none; }
 }
 
 .reply-price { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.context-view > .link-btn { align-self: flex-start; margin: 0; }

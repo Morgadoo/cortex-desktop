@@ -133,7 +133,7 @@ async fn after_five_names_that_do_not_exist_nothing_more_leaves() {
     let no = ask(&world, &world.visit, "/new").await;
     assert_eq!(no, Err(No::CannotAsk(MISSING)));
     assert_eq!(world.registry.asked(), [""; 0]);
-    let said = world.visit.said(false).join("\n");
+    let said = world.visit.said(None).join("\n");
     assert!(
         said.contains("Check the names instead of trying others"),
         "{said}"
@@ -148,7 +148,10 @@ async fn after_five_names_that_do_not_exist_nothing_more_leaves() {
 async fn a_missing_name_that_a_package_brought_is_one_of_the_five() {
     let world = World::new();
     world.store.names_of("p", |names| {
-        names.bring(Ecosystem::Npm, ["gone".to_owned()].into());
+        names.bring(
+            Ecosystem::Npm,
+            &[("gone".to_owned(), "1".to_owned())].into(),
+        );
     });
     let no = ask(&world, &world.visit, "/gone").await;
     assert_eq!(no, Err(No::NotThere));

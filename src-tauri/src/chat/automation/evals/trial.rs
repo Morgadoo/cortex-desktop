@@ -30,6 +30,7 @@ pub(super) const NOT_COPIED: &[&str] = &[
     "chat/traces.db-wal",
     "chat/traces.db-shm",
     "chat/trash",
+    "chat/message-box",
     "chat/quarantine",
     "chat/libraries",
     "chat/restore-points",
