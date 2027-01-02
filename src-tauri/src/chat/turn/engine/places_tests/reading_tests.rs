@@ -398,6 +398,12 @@ async fn a_routine_that_refuses_shows_no_card_for_a_tool_set_to_ask() {
     registry.set_tool_policy("email", "read_message", ToolPolicy::Ask);
     let ends = w.make(vec![mail()], false).await;
     assert_eq!(w.registry_cards(), [], "{ends:?}");
+    assert!(
+        ends[0].1 && ends[0].0.contains("set this tool to ask first"),
+        "{ends:?}"
+    );
+    let left_out = w.s.host.state.part::<ScheduledRuns>().left_out("routine");
+    assert_eq!(left_out, [StepLeftOut::Protected]);
 }
 
 /// The commonest routine: what it read does not go to a file with nobody there, and is not lost.
@@ -476,7 +482,7 @@ async fn the_refusal_of_a_file_names_only_what_the_run_can_use() {
         if can {
             let sent = |request: usize| {
                 let tools = &model.requests()[request].tools;
-                tools.iter().any(|t| t.name.to_string() == builtins::CANVAS)
+                tools.iter().any(|t| t.name == builtins::CANVAS)
             };
             assert_eq!((sent(1), sent(2)), (has_agent, true), "before, after");
         }
