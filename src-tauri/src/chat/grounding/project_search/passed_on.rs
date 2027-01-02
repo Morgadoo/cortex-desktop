@@ -53,3 +53,10 @@ pub(crate) async fn notes(
 ) -> Vec<Found> {
     note_hits(&Sidecars, dir, session, query, docs, false).await
 }
+
+pub(crate) fn note_cite(source: &str, path: &str, line: usize) -> String {
+    format!(
+        "[note:{}]",
+        &text_hash(&format!("{source}:{path}:{line}"))[..12]
+    )
+}

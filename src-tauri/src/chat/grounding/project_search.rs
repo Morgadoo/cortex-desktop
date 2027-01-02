@@ -38,7 +38,7 @@ use crate::support::text::clip;
 
 mod excerpt;
 use excerpt::{excerpt, excerpt_limit};
-pub(crate) use passed_on::notes;
+pub(crate) use passed_on::{note_cite, notes};
 
 /// Results a search returns.
 const RESULTS: usize = 8;
@@ -669,13 +669,6 @@ async fn search_via(
     }
     passed_on::name_chats(&found, &written_from.unwrap_or_default(), gate);
     (found, note)
-}
-
-pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {
-    format!(
-        "[note:{}]",
-        &text_hash(&format!("{source}:{path}:{line}"))[..12]
-    )
 }
 
 /// Keep a short matching passage for local relevance checks, without starting an embedder.
