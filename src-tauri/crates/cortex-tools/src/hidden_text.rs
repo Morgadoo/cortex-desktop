@@ -102,18 +102,31 @@ pub fn strip_smuggled(value: &mut Value) {
 /// Writes each hidden character as a visible `[U+XXXX]`, for text a person is asked to approve.
 pub fn reveal(value: &Value) -> Value {
     let mut revealed = value.clone();
-    map_strings(&mut revealed, &|text| {
-        let mut out = String::with_capacity(text.len());
-        for (c, hidden) in scan(text) {
-            if hidden {
-                out.push_str(&format!("[U+{:04X}]", c as u32));
-            } else {
-                out.push(c);
-            }
-        }
-        out
-    });
+    map_strings(&mut revealed, &|text| written_out(scan(text)));
     revealed
+}
+
+/// The same for a name that stands alone, such as a folder's. Also what other texts need is written
+/// out there: joiners, marks of direction, every selector, and what breaks a line. Without that a
+/// name could hide a part of itself.
+pub fn reveal_name(name: &str) -> String {
+    let hides = |c: char| {
+        let in_texts = matches!(c, '\u{200C}'..='\u{200F}' | '\u{2028}' | '\u{2029}');
+        c.is_control() || is_invisible(c) || is_selector(c) || in_texts
+    };
+    written_out(name.chars().map(|c| (c, hides(c))))
+}
+
+fn written_out(text: impl Iterator<Item = (char, bool)>) -> String {
+    let mut out = String::new();
+    for (c, hidden) in text {
+        if hidden {
+            out.push_str(&format!("[U+{:04X}]", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn map_strings(value: &mut Value, f: &dyn Fn(&str) -> String) {
@@ -171,6 +184,38 @@ mod tests {
         assert_eq!(reveal(&stacked), json!("x\u{FE0F}[U+FE0F]"));
         for filler in ['\u{3164}', '\u{115F}', '\u{FFA0}', '\u{00AD}', '\u{034F}'] {
             assert!(contains_hidden(&json!(format!("a{filler}b"))), "{filler:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_in_a_name_that_stands_alone_is_hidden() {
+        for hidden in [
+            '\u{200B}',
+            '\u{200C}',
+            '\u{200D}',
+            '\u{200E}',
+            '\u{200F}',
+            '\u{202E}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{2060}',
+            '\u{2067}',
+            '\u{061C}',
+            '\u{00AD}',
+            '\u{FEFF}',
+            '\u{3164}',
+            '\u{FE0F}',
+            '\u{E0068}',
+            '\u{E0138}',
+            '\n',
+            '\u{7}',
+            '\u{9B}',
+        ] {
+            let written = format!("sh[U+{:04X}]op", hidden as u32);
+            assert_eq!(reveal_name(&format!("sh{hidden}op")), written);
+        }
+        for name in ["shop", "loja-ção", "متجر", "店 2", "😀"] {
+            assert_eq!(reveal_name(name), name);
         }
     }
 

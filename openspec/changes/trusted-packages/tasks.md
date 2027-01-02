@@ -13,7 +13,10 @@ Packages 3 and 4, with 6.3, and the updates of the list, in nine pull requests. 
 | B2 | Limits on names, work and disk, and work that stops when its connection closes | 4.4 | B1: what a package brings, and the questions | 420 at most | none |
 | C1a | Which version ranges a project and its packages ask for | 4.5a | B1 and B2 | 280 | none |
 | C1b | Which version that waits is needed, and saying so | 4.5b | C1a | 300 | none |
-| C2 | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | C1b: what a card has to list | 280 | 250 |
+| C2a, 1 | What a person allowed is kept, the switch, and what a card lists; nothing shows a card | 4.5c | C1b: what a card has to list | 450 | none |
+| C2a, 2 | The card, from the command to the chat, and runs with nobody to answer | 4.5d | 4.5c | 300 | 160 |
+| C2a, 3 | Names that do not exist, many new names, the first use, and `uv pip` | 4.5e | 4.5d | 300 | none |
+| C2b | Settings: the switch and what was allowed | 4.5 | 4.5e | 130 | 130 |
 | D | The limit of space, npm's scripts off, and the activity log | 6.3, 4.6, 3.9 | C: asking before something in use is removed | 230 | 60 |
 | U | The list of reports updated every day, signed with a key of its own | 5.1, 5.2, 5.3 | D; the public key, which the owner makes | 220, and 90 for the workflow; 380 at most in all | 50 |
 | E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D and U merged, the owner's reading, and a person's yes | 40 | none |
@@ -69,6 +72,9 @@ Off in release builds until package 4 is merged.
 - [x] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5a Read the version ranges of the project's own files and of the packages shown, with limits, as npm, pip, uv, Poetry and Cargo read them (design D17)
 - [ ] 4.5b Find out which version that waits is needed, and say it in the command's result, with limits on time and memory (design D17)
+- [ ] 4.5c Keep what a person allowed in one project, with every checksum; the switch; what the card of a failed command lists, and what a yes to it keeps (design D17)
+- [ ] 4.5d The card in the chat after the command, and runs with nobody to answer (design D17)
+- [ ] 4.5e The cards for the first use, for many new names and for names that do not exist (design D17)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer. One card for each command, which lists what is needed, and a card after 20 names a day that do not exist (design D17)
 - [ ] 4.6 npm scripts off, and the list of those not run
 - [ ] 4.7 Security review of packages 3 and 4. Before it, the encryption setting says that the cache of packages stays plain (design D5)
