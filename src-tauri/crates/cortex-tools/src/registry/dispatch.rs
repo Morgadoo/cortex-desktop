@@ -512,6 +512,12 @@ impl ToolRegistry {
         self.record_outside(conversation, None);
     }
 
+    /// Takes `texts` as all that the person typed in `conversation`.
+    pub fn record_typed(&self, conversation: &str, texts: &[String]) {
+        let scope = Scope::of(None, Some(conversation));
+        self.exposure().type_in(scope, texts);
+    }
+
     /// `conversation` gets what `from` holds: it is a branch of it, or a message or an answer
     /// between two agents. So it has read what that one had. What the person allowed there was
     /// allowed there only.

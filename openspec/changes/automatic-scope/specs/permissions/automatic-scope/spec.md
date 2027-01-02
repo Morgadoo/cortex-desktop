@@ -130,7 +130,7 @@ When a chat reads content from outside after the person let it run commands on t
 - **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
 
 ### Requirement: What a chat has read follows it
-What a chat, its workers and an agent it exchanges messages with have read SHALL count for each of them from the next call on, and SHALL never be taken away by it. After private data and others' words, opening a new address SHALL ask, also when the words came from a web search, a video, the calendar or a library, and whatever tool opens it. The address of a search result SHALL open without a card, up to a limit that a chat and its workers share.
+What a chat, its workers and an agent it exchanges messages with have read SHALL count for each of them from the next call on, and SHALL never be taken away by it. After private data and others' words, opening a new address SHALL ask, also when the words came from a web search, a video, the calendar or a library, and whatever tool opens it.
 
 #### Scenario: Through a worker
 - **WHEN** a chat has read mail and its worker opens an address that neither has seen
@@ -144,13 +144,24 @@ What a chat, its workers and an agent it exchanges messages with have read SHALL
 - **WHEN** a chat reads the calendar or a library, or a file and a web search, and then opens a new address
 - **THEN** a card asks, also when the page opens in the person's browser
 
+#### Scenario: A summary in a file
+- **WHEN** a chat that may change a folder searches the web or reads the calendar and writes a file there
+- **THEN** what it read adds no card
+
+### Requirement: Known addresses open without a card
+The address of a search result, one that the person typed in the chat and one in the instructions of its routine SHALL open without a card, up to a limit that a chat and its workers share. Any other new address SHALL ask as the requirement above says.
+
 #### Scenario: A result of the search
 - **WHEN** that chat opens an address that the search gave as a result
 - **THEN** no card asks, unless the address holds the words of the query as a parameter
 
-#### Scenario: A summary in a file
-- **WHEN** a chat that may change a folder searches the web or reads the calendar and writes a file there
-- **THEN** what it read adds no card
+#### Scenario: An address that the person gave
+- **WHEN** a routine with nobody there reads the calendar and opens the page named in its instructions, or a chat opens an address that the person typed in it
+- **THEN** it opens without a card, and the same address with anything added to it does not
+
+#### Scenario: An address from elsewhere in a message
+- **WHEN** the address was only in an earlier version of an edited message, or in a quote, a file, the input of a run, a message of another agent or what the app writes in front of the person's words
+- **THEN** it does not count as typed
 
 ### Requirement: An allowed website asks once more after reading elsewhere
 When a chat reads content from outside after the person let it act on a website, or on websites from an agent's machine, its next step there SHALL ask once more, and the card SHALL say why in plain words. What that website or machine itself shows SHALL NOT count. A yes SHALL cover the next steps there until the chat reads from somewhere else again.

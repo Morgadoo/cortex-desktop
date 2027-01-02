@@ -161,6 +161,7 @@ impl TurnSteps<'_> {
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation, config_dir)?;
+        note_typed(host, conversation, config_dir);
         let sent = sent_tools(offered, defer, &conversation.loaded_tools);
         if !summaries.failed && leaves_room(window, system, sent) {
             match compact_if_needed(

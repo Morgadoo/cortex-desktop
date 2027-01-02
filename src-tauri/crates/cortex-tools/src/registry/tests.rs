@@ -2261,3 +2261,28 @@ fn what_is_passed_on_again_is_not_saved_again() {
     registry.record_found("a", crate::exposure::FOUND_WEB, None);
     assert!(saved());
 }
+
+/// What the person typed is the chat's and its workers', as it reads now. Another agent gets the
+/// chat's marks and not what was typed there.
+#[test]
+fn typed_addresses_count_as_seen_only_as_written_and_only_there() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let registry = browsing();
+    registry.record_found("a", FOUND_SHARED, None);
+    registry.record_found("a", FOUND_WEB, None);
+    registry.record_typed("a", &["Open https://typed.example/a?b=1, please.".into()]);
+    registry.continue_exposure("a", "b");
+    let asks = |chat: &str, address: &str| opens(&registry, chat, address);
+    assert!(!asks("a", "https://typed.example/a?b=1"));
+    assert!(!asks("a-worker-00c0ffee", "https://typed.example/a?b=1"));
+    assert!(asks("b", "https://typed.example/a?b=1"), "another agent");
+    for other in ["", "a", "a/c?b=1", "a?b=12", "a?b=1&c=2"] {
+        assert!(
+            asks("a", &format!("https://typed.example/{other}")),
+            "{other}"
+        );
+    }
+    registry.record_typed("a", &["Open https://typed.example/new".into()]);
+    assert!(asks("a", "https://typed.example/a?b=1"), "edited away");
+    assert!(!asks("a", "https://typed.example/new"));
+}

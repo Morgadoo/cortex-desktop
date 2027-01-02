@@ -26,7 +26,7 @@
 //! or web result of the same conversation, which carries nothing the attacker did not already
 //! write. Results of other tools can echo what the model sent them, so their URLs don't count.
 //! Which links are followed can still encode a little, so the exemption is capped per
-//! conversation. The address of a search result is seen too.
+//! conversation. The address of a search result is seen too, and one that the person typed.
 //!
 //! What a chat's workers read and open is its own: both are kept under the chat's id.
 //!
@@ -392,6 +392,8 @@ pub struct Tracker {
     /// URLs from mail and web results, as `scope key\nurl`.
     seen: HashSet<String>,
     seen_order: VecDeque<String>,
+    /// By scope key, the addresses that the person typed there. Never passed on to another chat.
+    typed: HashMap<String, HashSet<String>>,
     links_followed: HashMap<String, usize>,
 }
 
@@ -503,7 +505,10 @@ impl Tracker {
         }
         if let Some(url) = plain_get_url(connector_id, tool_name, input) {
             let followed = self.links_followed.get(&scope.key()).copied().unwrap_or(0);
-            if self.seen.contains(&seen_key(scope, &url)) && followed < MAX_UNPROMPTED_LINKS {
+            let typed = self.typed.get(&scope.key());
+            let known = self.seen.contains(&seen_key(scope, &url))
+                || typed.is_some_and(|typed| typed.contains(&url));
+            if known && followed < MAX_UNPROMPTED_LINKS {
                 return (Gate::Allow, true);
             }
         }
@@ -547,6 +552,14 @@ impl Tracker {
             self.see(scope, urls);
         }
         exposure
+    }
+
+    /// What the person typed in `scope` is now `texts`: their addresses count as seen there, and
+    /// those of an earlier version of them no longer do.
+    pub fn type_in(&mut self, scope: Scope, texts: &[String]) {
+        let mut urls = Vec::new();
+        texts.iter().for_each(|text| urls_in(text, &mut urls));
+        self.typed.insert(scope.key(), urls.into_iter().collect());
     }
 
     /// `to` begins with what `from` holds: the addresses it saw, and how many it opened.

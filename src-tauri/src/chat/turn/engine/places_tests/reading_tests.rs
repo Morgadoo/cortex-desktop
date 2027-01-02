@@ -516,3 +516,76 @@ async fn a_routine_that_may_not_move_files_says_which() {
     let problem = with_left_out(steps, &left_out, &chat.messages);
     assert_eq!(problem, Some(RunProblem::LeftOut { step, failed: true }));
 }
+
+/// A routine opens the page that its instructions name, after it read private things. Nothing
+/// added to that address counts, nor an address that only the text of this run has.
+#[tokio::test]
+async fn a_routine_opens_the_page_named_in_its_instructions() {
+    for (path, follow_up, opens) in [
+        ("/named?day=1", false, true),
+        ("/named/more?day=1", false, false),
+        ("/named?day=1&more=2", false, false),
+        ("/from-the-feed", false, false),
+        ("/named?day=1", true, false),
+    ] {
+        let mut w = world(Chat).await;
+        w.routine(false);
+        let dir = w.s.host.dir.path();
+        let mut routine = crate::chat::tasks::load(dir).remove(0);
+        routine.prompt = format!("Read my calendar and open {}/named?day=1.", w.site);
+        routine.reply_in = follow_up.then(|| CHAT.into());
+        crate::chat::tasks::save(dir, routine.clone()).unwrap();
+        let text = format!("{}\n\nNew: {}/from-the-feed", routine.prompt, w.site);
+        let ends = w.says(&text, vec![calendar(), w.open(path)], false).await;
+        assert!(!ends[0].1, "{ends:?}");
+        assert_eq!(!ends[1].1, opens, "{path} {follow_up}: {ends:?}");
+        assert_eq!(w.visits.load(Ordering::SeqCst), usize::from(opens));
+        assert_eq!(w.all_cards(), 0);
+    }
+}
+
+/// An address counts where the person typed it, as the message reads now.
+#[tokio::test]
+async fn an_address_that_the_person_typed_opens_without_a_card() {
+    let mut w = world(Chat).await;
+    let site = w.site.clone();
+    std::fs::write(w.s.folder.join("list.txt"), format!("{site}/in-a-file")).unwrap();
+    let text = format!(
+        "Search the \"{site}/by-the-app\" library (search_library) for this.\n\n> {site}/quoted\nOpen {site}/typed"
+    );
+    w.s.asked.own = true;
+    let read = w.file("filesystem__fs_read", "list.txt");
+    w.says(&text, vec![calendar(), read], false).await;
+    w.s.asked.own = false;
+    let other = format!("Open {site}/another-agents");
+    w.says(&other, vec![], false).await;
+    for (path, asks) in [
+        ("/typed", 0),
+        ("/typed/more", 1),
+        ("/typed?more=1", 1),
+        ("/by-the-app", 1),
+        ("/quoted", 1),
+        ("/in-a-file", 1),
+        ("/another-agents", 1),
+    ] {
+        let before = w.all_cards();
+        w.make(vec![w.open(path)], false).await;
+        assert_eq!(w.all_cards() - before, asks, "{path}");
+    }
+}
+
+/// The first message is written again with another address: the old one, never opened, is typed
+/// nowhere.
+#[tokio::test]
+async fn an_edited_message_counts_as_it_reads_now() {
+    let mut w = world(Chat).await;
+    w.s.asked.own = true;
+    let text = format!("Open {}/first", w.site);
+    w.says(&text, vec![calendar()], false).await;
+    assert_eq!(w.all_cards(), 0);
+    w.s.asked.edit_index = Some(0);
+    let text = format!("Open {}/second", w.site);
+    let steps = vec![calendar(), w.open("/second"), w.open("/first")];
+    let ends = w.says(&text, steps, false).await;
+    assert_eq!(w.all_cards(), 1, "{ends:?}");
+}
