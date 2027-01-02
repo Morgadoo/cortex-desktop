@@ -168,6 +168,7 @@ pub async fn chat_check_provider_key(
     app: AppHandle,
     vendor: String,
     api_key: String,
+    base_url: Option<String>,
 ) -> Result<crate::chat::key_check::KeyCheck, String> {
     if providers::info(&vendor).is_none() {
         return Err(format!("unknown provider `{vendor}`"));
@@ -175,6 +176,15 @@ pub async fn chat_check_provider_key(
     let dir = config_dir(&app)?;
     let file = providers::load(&dir);
     if vendor == "mistral" {
+        // The key was pasted for the destination shown when Setup opened.
+        if file
+            .providers
+            .get(&vendor)
+            .and_then(|s| s.base_url.as_deref())
+            != base_url.as_deref()
+        {
+            return Ok(crate::chat::key_check::KeyCheck::Failed);
+        }
         return Ok(providers::mistral::check(&dir, &file, &api_key, &secrets()?).await);
     }
     let base_url = file.providers.get(&vendor).and_then(|s| s.base_url.clone());
@@ -664,6 +674,7 @@ mod tests {
         }
         assert!(calls.try_recv().is_err());
         server.abort();
+        let _ = server.await;
         let mut refresh = make("team", None);
         refresh.refresh_models = true;
         assert!(save_provider(dir, &secrets, refresh).await.is_err());

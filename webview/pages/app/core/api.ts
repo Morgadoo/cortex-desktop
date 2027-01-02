@@ -184,7 +184,7 @@ export const api = {
   setDefaultModel: (reference: string) => call<void>('chat_set_default_model', { reference }),
   testModel: (reference: string) => call<string>('chat_test_model', { reference }),
   /** Asks a provider whether it accepts a key, without saving it or spending tokens. */
-  checkProviderKey: (vendor: string, apiKey: string) => call<KeyCheck>('chat_check_provider_key', { vendor, apiKey }),
+  checkProviderKey: (vendor: string, apiKey: string, baseUrl?: string | null) => call<KeyCheck>('chat_check_provider_key', { vendor, apiKey, baseUrl }),
   modelProfiles: () => call<ProfilesView>('chat_model_profiles'),
   /** The Private switch: changes nothing else, and answers once the sessions elsewhere are closed. */
   setPrivate: (on: boolean) => call<void>('chat_set_private', { on }),

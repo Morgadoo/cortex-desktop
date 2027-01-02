@@ -370,7 +370,7 @@ export function openWelcome(from: Step = 'place') {
       const result = await connectService(
         {
           current,
-          check: (v, k) => api.checkProviderKey(v, k),
+          check: (v, k) => api.checkProviderKey(v, k, providers.find((p) => p.vendor === v)?.settings.baseUrl),
           save: async (v, k) => {
             await api.saveProvider(serviceSave(v, k, providers.find((p) => p.vendor === v)?.settings));
           },
