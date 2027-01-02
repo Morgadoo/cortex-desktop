@@ -304,7 +304,11 @@ function yourProfileCard(): HTMLElement {
 function yourDataCard(): HTMLElement {
   return card(
     h('h3', {}, 'Your data'),
-    h('p', { class: 'muted' }, 'Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.'),
+    h(
+      'p',
+      { class: 'muted' },
+      'Export every chat as Markdown, with a copy of your projects, agents, tasks, knowledge, skills and libraries, of the backups and the trash, and of the sign-ins in your agents’ browsers. Not included: what is in your system’s keychain, your connections, some settings, downloaded models and restore points. The copy is not encrypted: keep it somewhere safe.'
+    ),
     h(
       'div',
       { class: 'card-actions start' },

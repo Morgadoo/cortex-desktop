@@ -127,7 +127,9 @@ async fn check(app: &AppHandle) -> Result<Option<(Update, bool)>, String> {
     update
         .map(|update| {
             let version = Version::parse(&update.version).map_err(|e| e.to_string())?;
-            let required = mandatory(&app.package_info().version, &version, &update.raw_json);
+            // A Flatpak cannot install it from here, so it never holds the app back.
+            let required =
+                !in_flatpak() && mandatory(&app.package_info().version, &version, &update.raw_json);
             Ok((update, required))
         })
         .transpose()
@@ -211,24 +213,52 @@ fn prompt(app: &AppHandle, update: Update, required: bool, error: Option<String>
     );
 }
 
-/// Whether this copy runs in a Flatpak, which keeps it up to date (`flatpak update`): the app's
-/// own updater, which replaces its files in place, stands aside.
+/// Whether this copy runs in a Flatpak. The app's own updater cannot replace its files there, and the
+/// bundle comes from no repository, so `flatpak update` finds nothing either.
 pub fn in_flatpak() -> bool {
     std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists()
 }
 
+/// How a Flatpak copy gets a new version, and that `newer` is out when a check found it.
+fn flatpak_text(ui_text: &dyn Fn(&str) -> String, newer: Option<&str>) -> String {
+    let how = ui_text("This copy of Cortex was installed with Flatpak and does not update by itself. To get a new version, download Cortex.flatpak from the releases page and install it over this one. Your chats and settings stay.");
+    let more = match newer {
+        Some(_) => ui_text("Cortex {0} is available."),
+        None => ui_text("To hear about new versions, turn on “Check for updates automatically” in Settings → Updates."),
+    };
+    format!(
+        "{}\n\n{how}",
+        more.replace("{0}", newer.unwrap_or_default())
+    )
+}
+
+fn flatpak_notice(app: &AppHandle, newer: Option<&str>) {
+    let dir = crate::settings::get_config_dir(app).unwrap_or_default();
+    let ui_text = crate::chat::ui_language::shown_text(&dir);
+    let page = format!("https://github.com/{RELEASES_REPO}/releases");
+    crate::dialog::branded::show(
+        app,
+        &ui_text("Updates for Cortex"),
+        flatpak_text(&ui_text, newer),
+        Some((
+            ui_text("Open the releases page").as_str(),
+            ui_text("Close").as_str(),
+        )),
+        crate::dialog::branded::Layout::IconOnLeft,
+        move |open| {
+            if open {
+                let _ = open::that_detached(&page)
+                    .inspect_err(|e| log::warn!("could not open the releases page: {e}"));
+            }
+        },
+    );
+}
+
 pub async fn check_and_prompt(app: &AppHandle) {
-    if in_flatpak() {
-        crate::dialog::branded::show(
-            app,
-            "Updates come from Flatpak",
-            "This copy of Cortex was installed with Flatpak, which keeps it up to date. To update \
-             it now, run `flatpak update` or use your software center."
-                .to_string(),
-            None,
-            crate::dialog::branded::Layout::IconOnLeft,
-            |_| {},
-        );
+    let asked = crate::settings::get_config_dir(app)
+        .is_ok_and(|dir| crate::reporting::load_prefs(&dir).update_checks);
+    if in_flatpak() && !asked {
+        flatpak_notice(app, None);
         return;
     }
     if app.state::<UpdateState>().busy.swap(true, Ordering::SeqCst) {
@@ -238,9 +268,6 @@ pub async fn check_and_prompt(app: &AppHandle) {
 }
 
 pub fn startup(app: &AppHandle) {
-    if in_flatpak() {
-        return;
-    }
     // Only when the person turned it on (the welcome or Settings → Updates), and never in Privado,
     // which promises that nothing leaves the computer. Checking from the menu always works.
     let Ok(dir) = crate::settings::get_config_dir(app) else {
@@ -308,6 +335,10 @@ async fn run_check(app: &AppHandle, startup: bool) {
         }
     }
     match result {
+        Ok(Some((update, _))) if in_flatpak() => {
+            state.busy.store(false, Ordering::SeqCst);
+            flatpak_notice(app, Some(&update.version));
+        }
         Ok(Some((update, required))) => {
             if required {
                 require_update(app);
@@ -380,6 +411,19 @@ mod tests {
             UpdateChannel::Stable
         };
         assert_eq!(UpdateChannel::default(), expected);
+    }
+
+    #[test]
+    fn a_flatpak_says_that_it_does_not_update_by_itself() {
+        let english = |text: &str| text.to_string();
+        let told = flatpak_text(&english, Some("0.7.0"));
+        assert!(told.starts_with("Cortex 0.7.0 is available."));
+        let not_looked = flatpak_text(&english, None);
+        assert!(!not_looked.contains("is available"));
+        for text in [told, not_looked] {
+            assert!(text.contains("does not update by itself"));
+            assert!(text.contains("download Cortex.flatpak"));
+        }
     }
 
     #[test]
