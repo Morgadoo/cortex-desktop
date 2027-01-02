@@ -25,11 +25,14 @@ export DEBIAN_FRONTEND=noninteractive APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true A
 apt-get update -q -o APT::Update::Error-Mode=any
 apt-get upgrade -y -q > /dev/null
 apt-get install -y -q --no-install-recommends nodejs file patchelf binutils dpkg-dev pkgconf desktop-file-utils libglib2.0-bin xdg-utils \
-  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo3 libssl3t64 libvulkan1 libgomp1 webkit2gtk-driver > /dev/null
+  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo3 libssl3t64 libvulkan1 libgomp1 webkit2gtk-driver \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad > /dev/null
 node_modules/.bin/tauri bundle --bundles appimage --target "$target" "$@" --config src-tauri/tauri.appimage.conf.json
 
 cd "src-tauri/target/$target/release/bundle/appimage"
 image=$(ls ./*.AppImage) lib=/usr/lib/x86_64-linux-gnu
+# Part of LAME is under the GPL. Only libsndfile asks for it, and a system with sound has its own.
+rm -r ./*.AppDir/usr/lib/libmp3lame.so.0 ./*.AppDir/usr/share/doc/libmp3lame0
 id() { readelf -n "$1" | grep 'Build ID'; }
 for file in libwebkit2gtk-4.1.so.0 libjavascriptcoregtk-4.1.so.0 webkit2gtk-4.1/WebKit{Web,Network,GPU}Process; do
   packed=$(find ./*.AppDir/usr/lib -path "*/$file")
@@ -37,6 +40,10 @@ for file in libwebkit2gtk-4.1.so.0 libjavascriptcoregtk-4.1.so.0 webkit2gtk-4.1/
 done
 # The system's loader would stop the program before it could say anything.
 sed -i "/^set -e$/r $OLDPWD/scripts/appimage-old-system.sh" ./*.AppDir/AppRun
+# WebKit plays and records through GStreamer. The plugins are the image's own (tauri.appimage.conf.json), so
+# the program that looks at them is too, and what it found is kept apart from what the system's apps keep.
+sed -i '/^exec /i export GST_PLUGIN_SCANNER_1_0="$this_dir/usr/lib/gstreamer-1.0/gst-plugin-scanner" GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/io.github.morgadoo.cortex-desktop/gstreamer.bin"' ./*.AppDir/AppRun
+grep -q '^export GST_PLUGIN_SCANNER' ./*.AppDir/AppRun
 grep -q 'glibc 2.39' ./*.AppDir/AppRun
 rm "$image"
 OUTPUT="$image" "$XDG_CACHE_HOME/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir ./*.AppDir

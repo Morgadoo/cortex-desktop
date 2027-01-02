@@ -29,7 +29,7 @@ for name in XDG_CONFIG_HOME XDG_DATA_HOME; do
 done
 outside=(env -u WAYLAND_DISPLAY "HOME=$HOME" "XDG_RUNTIME_DIR=$CORTEX_FLATPAK_DIR/run"
     "FLATPAK_USER_DIR=$CORTEX_FLATPAK_DIR/installation" "DISPLAY=${DISPLAY:-}" "XAUTHORITY=$auth"
-    "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-}"
+    "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-}" ${PULSE_SERVER:+"PULSE_SERVER=$PULSE_SERVER"}
     # A run's own bus has no Flatpak portal, which a desktop has and the runtime counts on (its
     # image loader starts itself through it, and GTK stops the app when that fails): one is
     # started for the bus. A second one finds the name taken and leaves; all leave with the bus.
