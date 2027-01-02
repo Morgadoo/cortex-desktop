@@ -300,9 +300,17 @@ function detected(view: ThisComputer, open: boolean): HTMLDetailsElement {
   );
 }
 
+// Use the same device preference and accelerator probe as the composer.
+async function recommendedSpeech(models: LocalModel[]) {
+  if (!models.some((m) => m.id === 'parakeet-v3-int8')) return undefined;
+  const id = await invoke<string>('chat_speech_recommendation').catch(() => '');
+  return models.find((m) => m.id === id);
+}
+
 /** Settings → Model: the card, drawn at once and filled when detection answers. */
 export function localModelsCard(): HTMLElement {
   let view: ThisComputer | null = null;
+  let dictation: string;
   let testing = false;
   const profiles = h('div', { class: 'local-profiles' }, h('small', { class: 'muted' }, 'Looking at this computer…'));
   const speed = h('div', { class: 'tc-test' });
@@ -332,6 +340,14 @@ export function localModelsCard(): HTMLElement {
       // In this order: the list is judged with the hardware this detection saves.
       view = await invoke<ThisComputer>('chat_this_computer');
       rows.list = await invoke<LocalModel[]>('chat_local_models');
+      const hw = view.hardware;
+      dictation =
+        (await recommendedSpeech(rows.list))?.id ??
+        speechModel(
+          hw?.ramTotalMb ?? 0,
+          Boolean(hw?.appleSilicon || hw?.gpus.length),
+          rows.list.some((m) => m.id === 'whisper-turbo-q5')
+        );
     } catch (e) {
       if (!view) clear(profiles, h('p', { class: 'error-text' }, String(e)));
       return;
@@ -354,15 +370,7 @@ export function localModelsCard(): HTMLElement {
   const rows = new ModelRows(draw, reload, (e) => e.id ?? view?.profiles.find((p) => p.profile === e.profile)?.modelId);
   /** The models not above: a profile's own is there, unless this computer cannot run it well. */
   const others = () => rows.list.filter((m) => !view?.profiles.some((p) => p.modelId === m.id && (p.installed || offersDownload(p))));
-  const dictation = () => {
-    const hw = view?.hardware;
-    return speechModel(
-      hw?.ramTotalMb ?? 0,
-      Boolean(hw?.appleSilicon || hw?.gpus.length),
-      rows.list.some((m) => m.id === 'whisper-turbo-q5')
-    );
-  };
-  const whole = wholeList(rows, new Set(), (m) => rows.model(m, { recommended: m.id === dictation() }));
+  const whole = wholeList(rows, new Set(), (m) => rows.model(m, { recommended: m.id === dictation }));
   whole.from(others);
   rows.el.append(profiles, speed, facts, h('details', { class: 'local-models-all' }, h('summary', {}, 'See all models'), whole.search, whole.groups));
   void reload();
@@ -372,6 +380,7 @@ export function localModelsCard(): HTMLElement {
 /** The welcome's list: the best chat and dictation models for this computer, then all of them. */
 export async function welcomeModels(): Promise<HTMLElement> {
   let all = false;
+  let best: LocalModel[] = [];
   const picks = new Set<string>();
   const draw = () => {
     rows.forget();
@@ -381,7 +390,6 @@ export async function welcomeModels(): Promise<HTMLElement> {
       whole.draw(rows.list);
       return;
     }
-    const best = recommendations(rows.list);
     clear(
       rows.el,
       whole.search,
@@ -399,6 +407,7 @@ export async function welcomeModels(): Promise<HTMLElement> {
   };
   const reload = async () => {
     rows.list = await invoke<LocalModel[]>('chat_local_models').catch(() => []);
+    best = recommendations(rows.list, await recommendedSpeech(rows.list));
     draw();
   };
   const rows = new ModelRows(draw, reload);
@@ -412,6 +421,6 @@ export async function welcomeModels(): Promise<HTMLElement> {
   const model = (m: LocalModel, brief = false) => rows.model(m, { brief, ready });
   const whole = wholeList(rows, picks, (m) => model(m), 'Recommended');
   await reload();
-  for (const m of recommendations(rows.list)) picks.add(m.id);
+  for (const m of best) picks.add(m.id);
   return rows.el;
 }
