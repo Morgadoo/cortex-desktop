@@ -500,17 +500,18 @@ fn remember(
     // "Always" also answers the agent's "ask first", which the card shows among its reasons.
     let own = task_commands::agent_key(&tool, facts.place);
     let can_keep = !matches!(keep, Keep::Never | Keep::ReadOutside | Keep::Website);
-    if always && asks_first && own != key && can_keep {
-        grant(own);
+    if always && asks_first && own != *key && can_keep {
+        grant(&own);
     }
     match keep {
+        // Asked by its agent alone, a yes keeps no more than that.
+        Keep::Tool if by_agent && own != *key => {}
         Keep::Tool
             if always && facts::is_native_code(call.tool) && facts.place == Place::Isolated =>
         {
             allow_native_code(call.dir, call.chat, &call.tool.name);
         }
-        // Asked by its agent alone, a yes keeps no more than that.
-        Keep::Tool if always && (own == key || !by_agent) => grant(key),
+        Keep::Tool if always => grant(key),
         // Any yes covers the folder's next isolated commands, as the card says, and no other.
         Keep::Commands => grant(task_commands::GRANT),
         // Any yes, as the card says; where the command left an isolation, only "Always allow".

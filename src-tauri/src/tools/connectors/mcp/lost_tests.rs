@@ -132,10 +132,21 @@ async fn a_call_whose_answer_was_lost_is_sent_once() {
         (Fails::Cut, waits),
         (Fails::Late, Duration::from_millis(500)),
     ] {
-        for (reads, calls) in [(false, 1), (true, 2)] {
+        // Sent again only when it reads, by the word of a server that the app vouches for.
+        for (vetted, reads, calls) in [
+            (false, false, 1),
+            (false, true, 1),
+            (true, false, 1),
+            (true, true, 2),
+        ] {
             let (port, called, running) = server(listener(), fails, reads);
-            let result = post(&registry(port, waits)).await;
-            assert_eq!(called.load(Ordering::SeqCst), calls, "{result:?}");
+            let mut connector = connector(port, waits);
+            connector.catalog = vetted;
+            let registry = ToolRegistry::new();
+            registry.register(connector);
+            let result = post(&registry).await;
+            let said = format!("vetted {vetted}, reads {reads}: {result:?}");
+            assert_eq!(called.load(Ordering::SeqCst), calls, "{said}");
             assert!(matches!(result, Err(ToolError::Lost(_))), "{result:?}");
             running.shutdown_background();
         }

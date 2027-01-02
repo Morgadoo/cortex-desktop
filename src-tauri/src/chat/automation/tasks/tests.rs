@@ -694,3 +694,36 @@ fn only_the_editor_makes_instructions_the_persons() {
     crate::chat::history::restore(d, "tasks", "d", &was.unwrap().id).unwrap();
     assert!(load(d)[0].prompt == "x" && !marked());
 }
+
+/// A file that cannot be read for a moment, as while it is replaced, has not lost its tasks.
+#[test]
+fn a_file_being_replaced_has_not_lost_its_tasks() {
+    let mut left = 2;
+    let read = || {
+        let there = left == 0;
+        left -= i32::from(!there);
+        there.then(|| vec![daily_task()])
+    };
+    assert!(once_read("d", read).is_some());
+    assert!(once_read("other", || Some(vec![daily_task()])).is_none());
+
+    // The file itself, missing and then half written, until it is whole again.
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), daily_task()).unwrap();
+    let file = TASKS_FILE.path(dir.path());
+    let whole = std::fs::read(&file).unwrap();
+    for broken in [None, Some("[{")] {
+        match broken {
+            None => std::fs::remove_file(&file).unwrap(),
+            Some(text) => std::fs::write(&file, text).unwrap(),
+        }
+        assert!(saved(dir.path(), "d").is_none(), "it stays so");
+        std::thread::scope(|threads| {
+            let found = threads.spawn(|| saved(dir.path(), "d"));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::fs::write(file.with_extension("new"), &whole).unwrap();
+            std::fs::rename(file.with_extension("new"), &file).unwrap();
+            assert!(found.join().unwrap().is_some(), "{broken:?}");
+        });
+    }
+}

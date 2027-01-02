@@ -87,6 +87,7 @@ async fn a_routine_commits_and_leaves_the_push_to_the_person() {
         return;
     };
     let runs = routine(&host, false);
+    super::unattended_tests::save_routine(&host, true);
     let key = crate::chat::grants::WITHOUT_ISOLATION;
     crate::chat::grants::grant(host.dir.path(), "chat-1", key, None);
     let mut asked = request("Release it", ApprovalMode::Autonomous);
@@ -143,6 +144,7 @@ async fn a_routine_needs_a_yes_before_a_command_on_this_computer() {
     host.registry.register(files);
     host.registry.set_connector_enabled("filesystem", true);
     let runs = routine(&host, false);
+    super::unattended_tests::save_routine(&host, true);
     let mut asked = request("Tidy up", ApprovalMode::Autonomous);
     asked.workdir = Some(repo.to_string_lossy().into_owned());
     run(&host, &asked).await.unwrap();

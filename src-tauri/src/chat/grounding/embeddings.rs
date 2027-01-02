@@ -30,6 +30,7 @@ use crate::chat::artifact_gate::Ask;
 use crate::chat::egress::{only_while, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
+use cortex_kernel::provider_error::cleaned;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -741,7 +742,10 @@ pub(in crate::chat::grounding) async fn search_kept(
                 fuse(&[meaning, keyword], pool)
             }
             Err(e) => {
-                log::warn!("semantic search failed, keyword search only: {e}");
+                log::warn!(
+                    "semantic search failed, keyword search only: {}",
+                    cleaned(&e)
+                );
                 note = Some(format!(
                     "Semantic search could not run ({e}); these are keyword matches."
                 ));
@@ -777,7 +781,7 @@ pub(in crate::chat::grounding) async fn search_kept(
         Ok(order) if open.len() == candidates.len() => (rerank::apply(&candidates, order), note),
         Ok(order) => (rerank::apply_around(candidates, &open, order, k), note),
         Err(e) => {
-            log::warn!("reranking failed: {e}");
+            log::warn!("reranking failed: {}", cleaned(&e));
             note.get_or_insert_with(|| {
                 format!("Reranking could not run ({e}); these are in search order.")
             });

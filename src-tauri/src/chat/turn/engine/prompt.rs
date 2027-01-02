@@ -130,6 +130,9 @@ pub(in crate::chat::turn) fn preamble_prompt(
         if let Some(cards) = shared.and_then(|c| c.cards.clone()) {
             p.push("project's other chats", OPTIONAL, cards);
         }
+        if let Some(n) = shared.map(|c| c.apart).filter(|n| *n > 0) {
+            p.push("project decisions", ESSENTIAL, format!("\n\n({n} more decisions or notebook sections of this project are confidential and not shown. Only when the user's question needs them, find them with `search_project`: the chat then stays on this computer.)"));
+        }
     }
     if let Some(dir) = workdir {
         p.push(
@@ -410,13 +413,9 @@ fn turn_project_context(
 ) -> crate::chat::project_notebook::ProjectContext {
     let id = &request.conversation_id;
     let mut shared = notebook::project_context(state, p, id, &request.model, gate);
-    if let Some(terms) = gate.pass(
-        "Glossário.md",
-        cortex_artifacts::Classification::Internal,
-        state.glossary(&p.id, query),
-    ) {
-        shared.add_terms(terms)
-    }
+    let mut terms = state.glossary(&p.id, query);
+    crate::chat::grounding::project_rules::open_terms(state.dir(), &p.id, gate, &mut terms);
+    shared.add_terms(terms);
     shared
 }
 

@@ -25,6 +25,17 @@ pub(crate) fn chat_project_notebook(
         .map(notebook::view))
 }
 
+/// Who may read the project's notebook, decisions or tasks (R5.10); for an empty id, the person's own list.
+#[tauri::command]
+pub(crate) fn chat_project_marks(
+    app: AppHandle,
+    project_id: String,
+    kind: cortex_artifacts::ArtifactType,
+) -> Result<crate::chat::project_marks::ProjectMarks, String> {
+    let dir = config_dir(&app)?;
+    Ok(crate::chat::project_marks::marks(&dir, &project_id, kind)?)
+}
+
 /// The text of version `number` (1 for the first) of the project's notebook.
 #[tauri::command]
 pub(crate) fn chat_project_notebook_version(

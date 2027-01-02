@@ -6,17 +6,11 @@ pub(super) fn ollama_error(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
 }
 
-pub(super) async fn ollama_version(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return ollama_error(StatusCode::UNAUTHORIZED, "missing or wrong bearer token");
-    }
+pub(super) async fn ollama_version() -> Response {
     Json(json!({ "version": env!("CARGO_PKG_VERSION") })).into_response()
 }
 
-pub(super) async fn ollama_tags(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return ollama_error(StatusCode::UNAUTHORIZED, "missing or wrong bearer token");
-    }
+pub(super) async fn ollama_tags(State(ctx): State<Ctx>) -> Response {
     let now = chrono::Utc::now().to_rfc3339();
     let file = crate::chat::providers::load(&ctx.config_dir);
     let entry = |name: String, family: &str| json!({ "name": name, "model": name, "modified_at": now, "size": 0, "digest": "", "details": { "format": "remote", "family": family, "families": [family], "parameter_size": "", "quantization_level": "" } });
@@ -74,27 +68,18 @@ pub(in crate::chat::integrations) fn chat_body_of_ollama(body: &OllamaBody) -> C
 }
 
 // Ollama reads the body as JSON whatever its content type (its own `curl -d` examples send none).
-pub(super) async fn ollama_chat(
-    State(ctx): State<Ctx>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> Response {
-    ollama(ctx, headers, serde_json::from_slice(&body), true).await
+pub(super) async fn ollama_chat(State(ctx): State<Ctx>, body: axum::body::Bytes) -> Response {
+    ollama(ctx, serde_json::from_slice(&body), true).await
 }
 
-pub(super) async fn ollama_generate(
-    State(ctx): State<Ctx>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> Response {
-    ollama(ctx, headers, serde_json::from_slice(&body), false).await
+pub(super) async fn ollama_generate(State(ctx): State<Ctx>, body: axum::body::Bytes) -> Response {
+    ollama(ctx, serde_json::from_slice(&body), false).await
 }
 
 /// `/api/chat` answers with `message`, `/api/generate` with `response`; both stream NDJSON lines
 /// and end with `done: true`.
 pub(super) async fn ollama(
     ctx: Ctx,
-    headers: HeaderMap,
     body: Result<OllamaBody, serde_json::Error>,
     chat: bool,
 ) -> Response {
@@ -103,9 +88,6 @@ pub(super) async fn ollama(
     let endpoint = if chat { "api/chat" } else { "api/generate" };
     let model_name = body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
     let response = async {
-        if !authorized(&headers, &ctx.token) {
-            return ollama_error(StatusCode::UNAUTHORIZED, "missing or wrong bearer token");
-        }
         let Ok(body) = body else {
             return ollama_error(StatusCode::BAD_REQUEST, "the body must be JSON with `model` and `messages` (or `prompt`)");
         };

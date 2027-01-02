@@ -207,6 +207,7 @@ pub(crate) async fn chat_rules_check(
         config_dir(&app)?,
         project_id,
         crate::settings::code_folders(&app),
+        false,
     )
     .await
     .map_err(String::from)

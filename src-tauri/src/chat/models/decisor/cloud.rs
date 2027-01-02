@@ -103,7 +103,10 @@ pub(crate) async fn guess(
     let reply = match tokio::time::timeout(TIMEOUT, model.ask(prompt(state, question))).await {
         Ok(Ok(reply)) => reply,
         Ok(Err(e)) => {
-            log::debug!("the cloud Decisor tier failed: {e}");
+            log::debug!(
+                "the cloud Decisor tier failed: {}",
+                cortex_kernel::provider_error::cleaned(&e)
+            );
             return None;
         }
         Err(_) => {

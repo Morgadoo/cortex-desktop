@@ -61,11 +61,15 @@ pub(super) fn joined(path: &str, ours: &[u8], there: &[u8]) -> Option<Vec<u8>> {
     serde_json::to_vec(&times).ok()
 }
 
-/// Whether `path` is a list of confidential memories or pages. Two versions of one are always joined:
-/// an entry that only one of them has would be open again on the devices that have it in the open list.
+/// Whether `path` is a list of confidential memories or pages, or of confidential chats that were
+/// deleted. Two versions of one are always joined: what only one of them has would be open again on the
+/// devices that have it in the open list, or that do not have the chat.
 pub(super) fn stays_here(path: &str) -> bool {
     let name = path.strip_prefix("chat/canvases/confidential-");
-    matches!(name, Some("memories.json" | "knowledge.json"))
+    matches!(
+        name,
+        Some("memories.json" | "knowledge.json" | "chats.json")
+    )
 }
 
 /// The shared list `there` with the records that only `ours` has, by their id, for a device that

@@ -12,6 +12,7 @@ use cortex_kernel::approval::decide::Place;
 use cortex_kernel::tool::ChatTool;
 use serde_json::Value;
 
+use super::facts::is_native_code;
 use crate::chat::error::ChatError;
 use crate::chat::grants::WITHOUT_ISOLATION;
 use crate::tools::connectors::bash::{ISOLATED_ONLY, ON_COMPUTER, SCRIPT};
@@ -45,12 +46,15 @@ pub(super) fn grant_key<'a>(tool: &'a ChatTool, scope: &SessionScope, place: Pla
 }
 
 /// What "Always allow" on the card of an agent that asks first is kept under. A yes to its tool
-/// says nothing of where a command may run, so on this computer it is the tool's alone.
-pub(super) fn agent_key(tool: &ChatTool, place: Place) -> &str {
+/// says nothing of where a command may run, so on this computer it is the tool's alone. One to
+/// isolated code is for that isolation, and covers no code on this computer.
+pub(super) fn agent_key(tool: &ChatTool, place: Place) -> String {
     match place {
-        Place::Isolated if is_command(tool) => AGENT_GRANT,
-        Place::IsolatedOnline if is_command(tool) => NETWORK_GRANT,
-        _ => &tool.name,
+        Place::Isolated if is_command(tool) => AGENT_GRANT.into(),
+        Place::IsolatedOnline if is_command(tool) => NETWORK_GRANT.into(),
+        Place::Isolated if is_native_code(tool) => format!("isolated_code:{}", tool.name),
+        Place::IsolatedOnline if is_native_code(tool) => format!("online_code:{}", tool.name),
+        _ => tool.name.clone(),
     }
 }
 
