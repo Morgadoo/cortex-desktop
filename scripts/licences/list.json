@@ -243,10 +243,50 @@
     {
       "name": "Rust standard library (in js-runtime.wasm)",
       "version": "1.99.0",
-      "licence": "MIT OR Apache-2.0",
+      "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "texts": [
         "rust-std",
-        "Apache-2.0"
+        "Apache-2.0",
+        "rust-std-unicode"
+      ]
+    },
+    {
+      "name": "compiler_builtins (in js-runtime.wasm)",
+      "version": "0.1.160",
+      "licence": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)",
+      "texts": [
+        "compiler-builtins"
+      ]
+    },
+    {
+      "name": "wasi-libc (in js-runtime.wasm)",
+      "version": "161b3195fc25",
+      "licence": "(Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND MIT AND BSD-2-Clause AND CC0-1.0",
+      "texts": [
+        "wasi-libc",
+        "wasi-MIT",
+        "Apache-2.0",
+        "wasmtime"
+      ]
+    },
+    {
+      "name": "wasip2 (in js-runtime.wasm)",
+      "version": "1.0.4",
+      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "texts": [
+        "wasi-MIT",
+        "Apache-2.0",
+        "wasmtime"
+      ]
+    },
+    {
+      "name": "wit-bindgen (in js-runtime.wasm)",
+      "version": "0.57.1",
+      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "texts": [
+        "wasi-MIT",
+        "Apache-2.0",
+        "wasmtime"
       ]
     }
   ],
