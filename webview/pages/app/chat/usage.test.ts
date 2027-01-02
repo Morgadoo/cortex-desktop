@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { percentage } from '../core/format';
-import { replyCost, chatUsage, contextLabel } from './usage';
+import { chatUsage, contextGroups, fullness, replyCost } from './usage';
 
 test('priced, mixed and unpriced chats use exact cumulative tokens', () => {
   const usage = { inputTokens: 15200, outputTokens: 804, cost: 0.16, estimatedCost: 0, brokenCost: 0, cachedTokens: 500, contextTokens: 5929 };
@@ -27,10 +27,51 @@ test('a reply that broke off is counted at its price and marked, unlike a reserv
   assert.equal(replyCost(after).price, '≈ $1.60');
 });
 
-test('kernel labels map to whole interface strings', () => {
-  assert.equal(contextLabel('Prompt: how to use tools'), 'Tool instructions');
-  assert.equal(contextLabel('Tool results'), 'Tool results');
-  assert.equal(contextLabel('Prompt: future section'), 'Other instructions');
+const slice = (label: string, tokens: number) => ({ label, tokens });
+const sum = (list: { tokens: number }[]) => list.reduce((n, p) => n + p.tokens, 0);
+
+test('the groups of a message add up to what was measured, and no part is lost', () => {
+  const slices = [slice('Tool results', 30411), slice('Answers', 19800), slice('Prompt: knowledge pages', 2881), slice('Your messages', 2477), slice('Prompt: memories', 1861), slice('Prompt: how to use tools', 451), slice('Tool calls', 3)];
+  for (const used of [sum(slices), 90400, 33333, 7, 0]) {
+    const groups = contextGroups(slices, used);
+    assert.equal(sum(groups), used);
+    for (const g of groups) assert.equal(sum(g.parts), g.tokens, g.label);
+    assert.equal(groups.flatMap((g) => g.parts).length, slices.length);
+    for (const list of [groups, ...groups.map((g) => g.parts)]) assert.ok(list.every((p, i) => !i || list[i - 1]!.tokens >= p.tokens));
+  }
+  assert.deepEqual(
+    contextGroups(slices, sum(slices)).map((g) => [g.label, g.tokens]),
+    [
+      ['What Cortex looked up and did', 30414],
+      ['Replies', 19800],
+      ['Files, projects and memories', 4742],
+      ['Your messages', 2477],
+      ['What Cortex needs to work', 451],
+    ]
+  );
+  assert.deepEqual(contextGroups([], 0), []);
+});
+
+test('a part that a later engine adds lands with what Cortex sends by itself', () => {
+  for (const label of ['Prompt: future section', 'Something new', 'constructor']) {
+    const [group] = contextGroups([slice(label, 12)], 12);
+    assert.equal(group!.label, 'What Cortex needs to work');
+    assert.deepEqual(group!.parts, [{ label: 'Other instructions', name: label.replace('Prompt: ', ''), tokens: 12 }]);
+  }
+});
+
+test('how full a chat is, and what comes next, for every kind of size', () => {
+  const view = { window: 1000, windowKnown: true, summarizesPast: 600 as number | null, summaryNext: false, measured: 450, slices: [slice('Answers', 300)], summarizedMessages: 0, clearedResults: 0 };
+  assert.deepEqual(fullness(view), { used: 450, share: 0.45, estimated: false, next: 'room' });
+  assert.equal(fullness({ ...view, measured: 600 }).next, 'room');
+  assert.equal(fullness({ ...view, measured: 601, summaryNext: true }).next, 'summary');
+  assert.equal(fullness({ ...view, measured: 601, summarizesPast: null }).next, 'stuck');
+  assert.equal(fullness({ ...view, measured: 300, summarizesPast: null }).next, 'room');
+  // The engine's word counts, also far below 60 %.
+  assert.equal(fullness({ ...view, measured: 200, summarizesPast: 190, summaryNext: true }).next, 'summary');
+  assert.equal(fullness({ ...view, measured: 5000 }).share, 1);
+  assert.deepEqual(fullness({ ...view, measured: 0 }), { used: 300, share: 0.3, estimated: true, next: 'room' });
+  assert.deepEqual(fullness({ ...view, window: 0, measured: 0, slices: [] }), { used: 0, share: 0, estimated: true, next: 'room' });
 });
 
 test('reply prices distinguish totals, increments and unknown prices', () => {

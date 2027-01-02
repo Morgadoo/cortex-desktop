@@ -188,6 +188,14 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.18);
   --hover-lift: 0 6px 18px rgba(0, 0, 0, 0.18);
 
+  /* The parts of a bar (ui/parts-bar.ts): told apart side by side, and 3:1 on a dialog in both themes. */
+  --part-1: var(--kind-document);
+  --part-2: var(--kind-diagram);
+  --part-3: var(--kind-slides);
+  --part-4: var(--kind-app);
+  --part-5: var(--kind-image);
+  --part-6: var(--kind-code);
+
   /* Colours that stay the same in both themes. */
   --swatch-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   --paper: #ffffff;

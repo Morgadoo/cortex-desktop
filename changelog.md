@@ -178,6 +178,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- “Usage and context” answers first how full a chat is and what it cost. Under that, a bar shows what your next message carries, in a few groups in everyday words that open to the exact parts. It says when older messages are summed up, and when a model's size or price is not known.
 - Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
 - When the assistant wants to push, the card says which address the work goes to, or that Cortex cannot tell. If the address changes while the card waits, nothing is pushed.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.

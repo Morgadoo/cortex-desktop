@@ -537,6 +537,18 @@ export type ContentPath = string;
  */
 export type ContextBreakdown = { window: number, 
 /**
+ * Whether that size is the model's, and not [`DEFAULT_WINDOW`] for one nobody sizes.
+ */
+windowKnown: boolean, 
+/**
+ * The tokens past which the app sums up the chat's older part by itself, if it would.
+ */
+summarizesPast: number | null, 
+/**
+ * Whether that happens before the next message is answered.
+ */
+summaryNext: boolean, 
+/**
  * What the latest request carried, as the provider measured it; 0 before the first reply.
  */
 measured: number, 

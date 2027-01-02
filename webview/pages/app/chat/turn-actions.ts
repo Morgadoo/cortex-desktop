@@ -21,7 +21,7 @@ import { readyModel } from './ready-model';
 import { viewCache } from './views';
 import { asShown, CHAT_CHANGED, onDeleted, onShown } from './shown';
 import { COST_UNKNOWN, replyCost } from './usage';
-import { showContext } from './chat-settings';
+import { showContext } from './context-view';
 import { refreshConversations, regenerate, modelLabel } from './send';
 import { readAloudButton } from './speech';
 import { openAnswerActions } from './answer-actions';
