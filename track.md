@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **`fix/code-layout` `[~]`**: a importação fica no cabeçalho de Código e as ações dos repositórios junto à lista. O filtro aparece quando há repositórios ou um filtro ativo. Verificado em WebKitGTK com dados fictícios. Faltam o percurso completo na aplicação, a revisão, a CI e a fusão.
+
 - **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
 
 ## Agora — 22/12/2026
