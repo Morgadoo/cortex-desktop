@@ -26,7 +26,7 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn supports(&self, capability: &str) -> bool {
+    pub(in crate::chat) fn supports(&self, capability: &str) -> bool {
         self.capabilities.iter().any(|c| c == capability)
     }
 
@@ -131,7 +131,7 @@ impl Inventory {
     }
 }
 
-pub fn inventory(file: &ProvidersFile) -> Option<&Inventory> {
+pub(in crate::chat) fn inventory(file: &ProvidersFile) -> Option<&Inventory> {
     let settings = file.providers.get(VENDOR)?;
     let saved = file.mistral_inventory.as_ref()?;
     (settings.has_key && saved.root == root(settings)).then_some(saved)
@@ -166,7 +166,7 @@ fn parse(bytes: &[u8], root: String) -> Result<Inventory, KeyCheck> {
             .iter()
             .any(|&s| status == s || row[s] == true)
             || row["deprecation"].is_object()
-            || row["deprecation"].is_str()
+            || row["deprecation"].is_string()
         {
             continue;
         }
@@ -282,7 +282,11 @@ struct Checked {
     inventory: Inventory,
 }
 
-static CHECKED: std::sync::Mutex<Option<Checked>> = std::sync::Mutex::new(None);
+#[derive(Default)]
+pub(in crate::chat) struct Discovery {
+    checked: std::sync::Mutex<Option<Checked>>,
+    pub(in crate::chat) saving: tokio::sync::Mutex<()>,
+}
 
 fn digest(key: &str) -> [u8; 32] {
     use sha2::{Digest, Sha256};
@@ -290,6 +294,7 @@ fn digest(key: &str) -> [u8; 32] {
 }
 
 pub(in crate::chat) async fn check(
+    discovery: &Discovery,
     dir: &Path,
     file: &ProvidersFile,
     key: &str,
@@ -298,7 +303,7 @@ pub(in crate::chat) async fn check(
     let settings = file.providers.get(VENDOR).cloned().unwrap_or_default();
     match discover(dir, &settings, Some(key), secrets).await {
         Ok(inventory) => {
-            *CHECKED.lock().unwrap() = Some(Checked {
+            *discovery.checked.lock().unwrap() = Some(Checked {
                 dir: dir.into(),
                 generation: file.mistral_generation.clone(),
                 digest: digest(key),
@@ -311,12 +316,14 @@ pub(in crate::chat) async fn check(
 }
 
 pub(in crate::chat) fn checked(
+    discovery: &Discovery,
     dir: &Path,
     file: &ProvidersFile,
     settings: &ProviderSettings,
     key: &str,
 ) -> Option<Inventory> {
-    CHECKED
+    discovery
+        .checked
         .lock()
         .unwrap()
         .take_if(|c| {
