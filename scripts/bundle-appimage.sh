@@ -31,8 +31,6 @@ node_modules/.bin/tauri bundle --bundles appimage --target "$target" "$@" --conf
 
 cd "src-tauri/target/$target/release/bundle/appimage"
 image=$(ls ./*.AppImage) lib=/usr/lib/x86_64-linux-gnu
-# Part of LAME is under the GPL. Only libsndfile asks for it, and a system with sound has its own.
-rm -r ./*.AppDir/usr/lib/libmp3lame.so.0 ./*.AppDir/usr/share/doc/libmp3lame0
 id() { readelf -n "$1" | grep 'Build ID'; }
 for file in libwebkit2gtk-4.1.so.0 libjavascriptcoregtk-4.1.so.0 webkit2gtk-4.1/WebKit{Web,Network,GPU}Process; do
   packed=$(find ./*.AppDir/usr/lib -path "*/$file")

@@ -281,9 +281,10 @@ release of Cortex: a serious advisory for `webkit2gtk` in Debian asks for a new 
 - **Sound.** WebKit plays and records through GStreamer, whose plugins Tauri leaves out: without them a
   sound closes the page and no microphone opens. `src-tauri/tauri.appimage.conf.json` names the ones that
   Cortex needs, all under the LGPL: WAV, MP3, Ogg (Opus, Vorbis, Theora) and FLAC, and PulseAudio, which
-  PipeWire also answers. H.264, AAC, VP8 and VP9 are not there, so the app converts such a video with the
-  system's `ffmpeg`. LAME is taken out, as part of it is under the GPL: the system's own is used. The system
-  voice needs the system's Flite. The step `package` of the proof above plays and records a sound.
+  PipeWire also answers. PulseAudio's library brings LAME, without which there is no sound and no microphone:
+  Debian lists one of its files as "GPL-1+", which allows Cortex's GPL-3.0. H.264, AAC, VP8 and VP9 are not
+  there, so the app converts such a video with the system's `ffmpeg`. The system voice needs the system's
+  Flite. The step `package` of the proof above plays and records a sound.
 - **NVIDIA.** Not tried. For a blank or closing window, Tauri's documentation gives
   `__NV_DISABLE_EXPLICIT_SYNC=1` for Wayland first, then `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
