@@ -261,6 +261,8 @@ fn now() -> i64 {
 }
 
 mod attribution;
+mod performance;
+pub use performance::performance;
 mod queries;
 mod recording;
 mod registry;

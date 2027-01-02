@@ -338,14 +338,36 @@ pub fn chat_set_defaults(
 }
 
 #[tauri::command]
-pub fn chat_usage_breakdown(app: AppHandle) -> Result<(Vec<UsageLine>, Vec<UsageLine>), String> {
+pub async fn chat_usage_breakdown(app: AppHandle, days: u8) -> Result<serde_json::Value, String> {
+    breakdown(config_dir(&app)?, days)
+}
+
+fn breakdown(dir: std::path::PathBuf, days: u8) -> Result<serde_json::Value, String> {
     use chrono::Datelike;
-    let dir = config_dir(&app)?;
+    use serde_json::json;
+    if crate::chat::at_rest::is_locked(&dir) {
+        return Err("locked".into());
+    }
     let now = chrono::Utc::now();
+    let chats = store::list_conversations(&dir);
+    let by_id: std::collections::HashMap<_, _> = chats.iter().map(|c| (c.id.as_str(), c)).collect();
+    let from = now - chrono::Duration::days(if days == 30 { 30 } else { 7 });
+    let report =
+        cortex_traces::performance(&dir, from.timestamp_millis(), |id| match by_id.get(id) {
+            Some(c) if c.confidential => json!({"private":true}),
+            Some(c)
+                if !crate::chat::audit::is_temporary(&dir, id)
+                    && !c.title.contains(['/', '\\', '@', ':']) =>
+            {
+                json!({"title":c.title})
+            }
+            _ => json!({}),
+        })
+        .ok_or("unavailable")?;
     let agents = crate::chat::agents::load(&dir);
     let mut by_model: std::collections::BTreeMap<String, UsageLine> = Default::default();
     let mut by_agent: std::collections::BTreeMap<String, UsageLine> = Default::default();
-    for c in store::list_conversations(&dir)
+    for c in chats
         .into_iter()
         .filter(|c| c.updated_at.year() == now.year() && c.updated_at.month() == now.month())
     {
@@ -375,7 +397,7 @@ pub fn chat_usage_breakdown(app: AppHandle) -> Result<(Vec<UsageLine>, Vec<Usage
         v.sort_by(|a, b| b.cost.total_cmp(&a.cost).then(b.tokens.cmp(&a.tokens)));
         v
     };
-    Ok((sorted(by_model), sorted(by_agent)))
+    Ok(json!({"report":report,"month":[sorted(by_model),sorted(by_agent)]}))
 }
 
 #[tauri::command]
@@ -484,6 +506,37 @@ pub(crate) async fn chat_set_profile_model(
 mod tests {
     use super::*;
     use crate::tools::auth::InMemorySecrets;
+
+    #[test]
+    fn performance_hides_private_titles_and_checks_the_lock() {
+        use crate::chat::at_rest;
+        if !crate::chat::audit::isolated("performance_hides_private_titles_and_checks_the_lock") {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        for id in ["ordinary", "private", "temporary", "deleted", "path"] {
+            let mut chat = store::Conversation::new(id.into(), None, None);
+            chat.title = match id {
+                "ordinary" => "School fair",
+                "path" => "/secret/file",
+                _ => "secret",
+            }
+            .into();
+            chat.confidential = id == "private";
+            chat.temporary = id == "temporary";
+            if id != "deleted" {
+                store::save_conversation(dir, &chat).unwrap();
+            }
+            assert!(cortex_traces::start_run(dir, id, id, None, "m"));
+        }
+        let result = breakdown(dir.into(), 7).unwrap().to_string();
+        assert!(result.contains("School fair") && result.contains("private"));
+        assert!(!result.contains("secret"));
+        at_rest::enable_with(dir, at_rest::new_key()).unwrap();
+        at_rest::unlock(dir.into(), Some(at_rest::new_key()));
+        assert_eq!(breakdown(dir.into(), 30).unwrap_err(), "locked");
+    }
 
     fn given(address: &str, key: Option<&str>) -> SaveProvider {
         let given = serde_json::json!({
