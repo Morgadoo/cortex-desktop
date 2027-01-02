@@ -84,6 +84,14 @@ class Workflows(unittest.TestCase):
             self.assertFalse(verdict(outputs, rust=result), result)
         self.assertFalse(verdict(outputs, platforms="failure"))
 
+    def test_a_change_of_libraries_looks_for_their_licences(self):
+        job = CI.split("\n  webview:\n")[1].split("\n  rust:\n")[0]
+        self.assertIn("node scripts/third-party-licences.mjs", job)
+        for name in ("src-tauri/Cargo.lock", "package-lock.json", "src-tauri/crates/cortex-sandbox/wasm/js-runtime/Cargo.lock", "scripts/licences/list.json"):
+            outputs = sorted_files(name)
+            self.assertEqual(outputs["webview"], "true", name)
+            self.assertFalse(verdict(outputs, webview="failure"))
+
     def test_nothing_is_green_when_the_files_were_not_sorted(self):
         for result in ("failure", "cancelled"):
             self.assertFalse(verdict({}, changes=result), result)

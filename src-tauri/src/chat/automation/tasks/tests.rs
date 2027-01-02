@@ -162,6 +162,7 @@ fn daily_task() -> Task {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: Utc::now(),
         last_run: None,
@@ -240,6 +241,7 @@ fn new_files_start_a_run_once_settled() {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: Utc::now(),
         last_run: None,
@@ -350,6 +352,7 @@ fn webhooks_get_the_answer_in_shapes_chat_apps_read() {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: chrono::Utc::now(),
         last_run: None,
@@ -532,6 +535,7 @@ fn due_tasks_are_taken_once_and_rescheduled() {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: Utc::now(),
         last_run: None,
@@ -572,6 +576,7 @@ fn comments_reach_the_run_and_can_be_removed() {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: Utc::now(),
         last_run: None,
@@ -652,4 +657,40 @@ fn rss_and_atom_feeds_are_read() {
         .unwrap(),
         None
     );
+}
+
+/// The person's mark comes only from the editor and is for the text that was saved there. A task
+/// from anywhere else that says it has one does not.
+#[test]
+fn only_the_editor_makes_instructions_the_persons() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let marked = || load(d)[0].saved_by_person;
+    let mut value = serde_json::to_value(daily_task()).unwrap();
+    assert!(value.get("savedByPerson").is_none(), "absent until then");
+    value["savedByPerson"] = true.into();
+    let imported: Task = serde_json::from_value(value).unwrap();
+    save(d, imported.clone()).unwrap();
+    assert!(!marked(), "an imported one");
+
+    let mut task = daily_task();
+    save_from_editor(d, task.clone()).unwrap();
+    assert!(marked());
+    task.enabled = false;
+    save(d, task.clone()).unwrap();
+    assert!(marked(), "paused, with the same instructions");
+    task.prompt = "Something else".into();
+    task.saved_by_person = true;
+    save(d, task.clone()).unwrap();
+    assert!(!marked(), "changed by something else");
+    save_from_editor(d, task).unwrap();
+    assert!(marked());
+
+    // An earlier version comes back with the mark it had, which is not believed.
+    let versions = crate::chat::versions::list(d, "tasks", "d").unwrap();
+    let was = versions
+        .iter()
+        .find(|v| v.value["prompt"] == "x" && v.value["savedByPerson"] == true);
+    crate::chat::history::restore(d, "tasks", "d", &was.unwrap().id).unwrap();
+    assert!(load(d)[0].prompt == "x" && !marked());
 }

@@ -194,6 +194,30 @@ pub(super) fn take_steering(
     Ok(())
 }
 
+/// The addresses that the person typed in the chat, or saved in its routine's instructions, open as
+/// those the chat has seen. What started a run can add to its text, so the saved instructions count.
+pub(super) fn note_typed(host: &Arc<dyn Host>, chat: &Conversation, config_dir: &std::path::Path) {
+    if store::owner_chat(&chat.id) != chat.id {
+        return;
+    }
+    let said = chat
+        .own_words
+        .iter()
+        .filter_map(|(i, _)| chat.messages.get(*i));
+    let mut texts: Vec<_> = said
+        .map(|m| earlier::typed(&context::message_text(m)))
+        .collect();
+    let given =
+        crate::chat::turn::scope::current::instructions(host.as_ref(), config_dir, &chat.id);
+    texts.extend(
+        given
+            .into_iter()
+            .filter(|(_, own)| *own)
+            .map(|(text, _)| text),
+    );
+    host.registry().record_typed(&chat.id, &texts);
+}
+
 /// A follow-up gets its own snapshot even though the chat retains its first one.
 pub(super) fn dispatch_start(
     conversation: &Conversation,
