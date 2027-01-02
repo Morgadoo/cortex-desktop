@@ -378,6 +378,7 @@ async fn a_routine_asks_before_it_works_on_this_computer() {
             keep_awake: false,
         }));
         runs.attach("t1", "chat-1");
+        super::super::unattended_tests::save_routine(&s.host, true);
         s.answer(ApprovalDecision::Always);
         let said = s.command(tool, "touch one", isolates).await;
         let made = |name: &str| s.folder.join(name).exists();

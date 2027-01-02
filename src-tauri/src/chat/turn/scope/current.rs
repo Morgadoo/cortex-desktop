@@ -96,14 +96,18 @@ pub(in crate::chat::turn) fn current(
         state.agents().iter().find(|a| a.id == id).cloned()
     };
     let parents_agent = parent.as_ref().as_ref().and_then(agent_of);
-    let task_of = |id: &str| state.tasks().iter().find(|t| t.id == id).cloned();
+    let task_of = |id: &str| {
+        let known = state.tasks().iter().find(|t| t.id == id).cloned();
+        known.or_else(|| crate::chat::tasks::saved(dir, id))
+    };
     let task = (parent.as_ref().as_ref()).and_then(|c| task_of(c.task_id.as_deref()?));
     // A follow-up works in a chat that is not its routine's own.
     // An agent set to work is part of the run that did it: it may change no more, and is asked
     // about what it sends itself.
     let run = host.run_chat(owner);
-    let running = match runs.task_in(&run) {
-        Some(id) => task_of(&id),
+    let in_run = runs.task_in(&run);
+    let running = match &in_run {
+        Some(id) => task_of(id),
         None => task.clone(),
     };
     let grants: Vec<_> = grants::list(dir)
@@ -150,7 +154,8 @@ pub(in crate::chat::turn) fn current(
             }
         },
         needs_choice: (running.as_ref()).is_some_and(|t| t.needs_choice(dir)),
-        allow_changes: running.map(|t| t.allow_changes),
+        // A routine that was deleted allows nothing more, as one whose switch was turned off.
+        allow_changes: (running.map(|t| t.allow_changes)).or(in_run.map(|_| false)),
         code: code::load_settings(dir),
         open: crate::settings::open_folders(dir),
         outside: host.registry().outside(owner),

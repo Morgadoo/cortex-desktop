@@ -348,6 +348,7 @@ async fn a_routine_in_the_chat_does_not_use_the_yes() {
         keep_awake: false,
     }));
     runs.attach("t1", "chat-1");
+    super::unattended_tests::save_routine(&chat.host, true);
     let steps = vec![chat.writes("b.txt"), chat.asks()];
     let ends = chat
         .turn_in(ApprovalMode::Autonomous, "chat-1", steps)

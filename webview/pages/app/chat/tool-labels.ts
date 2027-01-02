@@ -245,6 +245,8 @@ const GRANTS: Record<string, string> = {
   filesystem__fs_move: 'Move files',
   filesystem__fs_delete: 'Delete files',
   run_code: 'Run code',
+  isolated_code: 'Run code',
+  online_code: 'Run code',
   make_animation: 'Run the code of animations',
   run_script: 'Run scripts',
   terminal_start: 'Start commands',
