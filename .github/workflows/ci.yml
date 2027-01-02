@@ -58,12 +58,14 @@ jobs:
       local: ${{ steps.sort.outputs.local }}
       e2e: ${{ steps.sort.outputs.e2e }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       # Here, as this job always runs: a change to one workflow alone can bring the fault.
       - name: What is called by its path can be executed
         run: python3 -B scripts/test_script_modes.py
+      - name: What the workflows run is pinned
+        run: python3 -B scripts/test_workflows.py
       - name: Sort the changed files
         id: sort
         env:
@@ -138,8 +140,8 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -178,7 +180,7 @@ jobs:
     # finish. Keep a bound without cancelling those final steps.
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The debug build, its test binaries and the saved cache can outgrow a runner's free disk;
       # toolkits this job never uses make room.
       - name: Free disk space
@@ -193,7 +195,7 @@ jobs:
       - name: Saved system packages (hosted runner)
         if: runner.environment == 'github-hosted'
         id: packages
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/apt-archives
           key: apt-build-${{ runner.os }}-v1
@@ -213,7 +215,7 @@ jobs:
         run: mkdir -p "$HOME/apt-archives" && cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
       - name: Save the system packages (hosted runner)
         if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.part == 'tests'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/apt-archives
           key: apt-build-${{ runner.os }}-v1
@@ -225,10 +227,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --ro-bind / / --unshare-user true && echo 'bubblewrap works'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           # The self-improvement job restores the tests' cache and saves none: three Rust caches
@@ -237,7 +240,7 @@ jobs:
           save-if: ${{ env.SAVE_CACHES == 'true' && matrix.part != 'features' }}
       - name: Refresh Sherpa native libraries after cache restore
         run: bash scripts/refresh-sherpa-libs.sh
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -351,7 +354,7 @@ jobs:
       OUT: ${{ github.workspace }}/e2e/user-journeys/out
       CORTEX_DRIVER_PORT: ${{ matrix.port }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The debug build and its cache can outgrow a runner's free disk, as in the Rust jobs.
       - name: Free disk space
         run: |
@@ -365,7 +368,7 @@ jobs:
       - name: Saved system packages (hosted runner)
         if: runner.environment == 'github-hosted'
         id: packages
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/apt-archives
           key: apt-journeys-${{ runner.os }}-v1
@@ -385,7 +388,7 @@ jobs:
         run: mkdir -p "$HOME/apt-archives" && cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
       - name: Save the system packages (hosted runner)
         if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.shard == 1
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/apt-archives
           key: apt-journeys-${{ runner.os }}-v1
@@ -397,9 +400,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --ro-bind / / --unshare-user true && echo 'bubblewrap works'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
+        with:
+          toolchain: stable
       # Its own cache: a plain debug build of the app, not a test build of the Rust jobs.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           shared-key: cortex-e2e${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
@@ -407,7 +412,7 @@ jobs:
       - name: Refresh Sherpa native libraries after cache restore
         run: bash scripts/refresh-sherpa-libs.sh
       - name: tauri-driver
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: driver
         with:
           path: ~/.cargo/bin/tauri-driver
@@ -419,7 +424,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/e2e-venv"
           "$RUNNER_TEMP/e2e-venv/bin/pip" install --quiet 'selenium==4.*'
           echo "$RUNNER_TEMP/e2e-venv/bin" >> "$GITHUB_PATH"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -449,7 +454,7 @@ jobs:
           PATH="$bin:$PATH" OUT="$OUT/suite" e2e/user-journeys/suite.sh
       - name: Keep the screenshots and logs of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: user-journeys-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: e2e/user-journeys/out
@@ -475,11 +480,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
         with:
+          toolchain: stable
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           shared-key: cortex-${{ matrix.os }}${{ runner.os == 'Windows' && '-native-whisper' || '' }}
@@ -490,7 +496,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: sed -i '/^WHISPER_DONT_GENERATE_BINDINGS[[:space:]]*=/d' src-tauri/.cargo/config.toml
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -527,7 +533,7 @@ jobs:
         run: |
           echo "CORTEX_TEST_MODELS=$HOME/cortex-test-models" >> "$GITHUB_ENV"
           echo "CORTEX_TEST_WAV=$HOME/jfk.wav" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The build with `local-models`, the restored cache and the models outgrow a hosted runner's
       # free disk, as in the Rust jobs.
       - name: Free disk space (hosted runner)
@@ -543,7 +549,7 @@ jobs:
       - name: Saved system packages (hosted runner)
         if: runner.environment == 'github-hosted'
         id: packages
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/apt-archives
           key: apt-build-${{ runner.os }}-v1
@@ -558,21 +564,23 @@ jobs:
             build-essential pkg-config cmake libssl-dev \
             libvulkan-dev glslc libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev ffmpeg
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           shared-key: cortex-tests${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
           save-if: false
       - name: Refresh Sherpa native libraries after cache restore
         run: bash scripts/refresh-sherpa-libs.sh
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build:webview
       - name: Cache the models
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/cortex-test-models
           key: cortex-test-models-v1

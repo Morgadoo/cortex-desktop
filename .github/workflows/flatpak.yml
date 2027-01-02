@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
       - name: System libraries, and Flatpak's tools
@@ -44,19 +44,21 @@ jobs:
         run: |
           desktop-file-validate flatpak/io.github.morgadoo.cortex-desktop.desktop
           appstreamcli validate --no-net flatpak/io.github.morgadoo.cortex-desktop.metainfo.xml
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: flatpak
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: The list of reported packages of this release
         if: inputs.package_list_made
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: package-list
           path: src-tauri
@@ -72,7 +74,7 @@ jobs:
         run: npx tauri build --bundles deb --config src-tauri/tauri.packages.conf.json --config src-tauri/tauri.relay.conf.json
       - name: The Flatpak bundle
         run: scripts/build-flatpak.sh src-tauri/target/release/bundle/deb/*.deb Cortex.flatpak
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: flatpak
           path: Cortex.flatpak
