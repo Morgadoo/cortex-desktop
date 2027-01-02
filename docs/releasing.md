@@ -77,7 +77,7 @@ release whose version did not change is one no installed copy would take.
 3. publishes it, as GitHub's latest release when it is stable, as a pre-release when the version
    has a pre-release part (`-beta.1`, `-rc.1`);
 4. attaches `Cortex.flatpak` to it, and copies its `latest.json` to `preview.json` on the
-   `updater` release.
+   `updater` release, with links that name this release.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
 

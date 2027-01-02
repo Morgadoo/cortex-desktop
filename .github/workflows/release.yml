@@ -221,7 +221,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir channel
-          mv channel/latest.json channel/preview.json
+          # Its links go through GitHub's "latest", which is never a preview: name this release instead.
+          sed "s#/releases/latest/download/#/releases/download/$GITHUB_REF_NAME/#g" channel/latest.json > channel/preview.json
           if ! gh release view updater --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create updater --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
               --target "$GITHUB_SHA" --title "Update channels" \
