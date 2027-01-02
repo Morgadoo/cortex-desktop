@@ -8,16 +8,6 @@ Podes começar com uma pergunta: «Vou passar dois dias em Lisboa. O que levo na
 
 **Os dados da beta `v0.6.0-beta.3` não passam para a versão 1.** Antes de mudares, guarda uma cópia do que queres conservar. Ao encontrar dados antigos, o Cortex põe a pasta de lado e dá-te a possibilidade de a abrir. A versão 1 começa com um perfil vazio. Terás de voltar a configurar os serviços que usavas. Se sincronizavas dispositivos, escolhe uma pasta de sincronização nova: a da beta não serve.
 
-## Se já usavas uma versão mais recente do que a beta
-
-Depois de atualizares:
-
-- **Rotinas que abrem uma página indicada nas instruções:** abre cada uma, confirma as instruções e carrega em **Guardar**, uma só vez. Até lá, pode parar para te perguntar ou deixar a página por abrir.
-- **Rotinas que enviam mensagens:** só enviam sozinhas com **Enviar mensagens e agir em sites** ligado. Se uma rotina tua já enviava, o Cortex pergunta-te uma vez.
-- **Ferramentas em «Perguntar»:** em **Ligações**, estas perguntam agora todas as vezes, também no modo Automático. Se desligaste o **Permitir sempre** de um grupo, todas as dele ficaram assim. Escolhe **Permitir** nas que não precisam.
-- **Dois ou mais dispositivos:** atualiza o Cortex em todos. Enquanto um tiver a versão antiga, o que eliminares nele pode voltar.
-- **Sincronização acima de 4 GB:** para por completo, sem mudar nem apagar nada. Remove em cada computador o que já não precisas e escolhe em todos a mesma pasta nova e vazia.
-
 ## Escolhe onde conversas
 
 - **Neste computador:** escolhe e transfere um modelo, o programa que prepara as respostas. A transferência precisa de Internet. Depois podes conversar sem ligação.
@@ -58,13 +48,13 @@ Um **chat temporário** não fica no histórico, mas também pode deixar resulta
 - **Modelo revisor:** se escolheres um na nuvem, no modo Automático ele recebe a tua última mensagem, com os ficheiros, e os passos que vão correr, mesmo quando o chat usa um modelo no teu computador. Com o Privado ligado, não recebe nada.
 - **Pacotes de código:** a página mostra o que se sabe contra o que os teus repositórios usam, segundo uma lista que pode estar desatualizada. Não haver nada comunicado não quer dizer que um pacote seja de confiança. A proteção que trava pacotes na instalação não está nesta versão.
 - **Flatpak:** não se atualiza sozinho. Para mudares de versão, descarrega o novo `Cortex.flatpak` e instala-o por cima; os teus dados ficam. Os comandos ainda não correm isolados: o Cortex pergunta primeiro e, se permitires, chegam à tua pasta pessoal e à Internet. O Código não funciona nesta forma de instalação.
-- **Sincronização:** um ficheiro com mais de 25 MB não é sincronizado. Um item danificado e demasiado grande para tudo, sem mudar nada: repõe, no teu serviço de sincronização, uma versão anterior do ficheiro que as Definições indicam.
+- **Sincronização:** um ficheiro com mais de 25 MB não é sincronizado. Acima de 4 GB na pasta, para tudo, sem mudar nem apagar nada: remove em cada computador o que já não precisas e escolhe em todos a mesma pasta nova e vazia. Um item danificado e demasiado grande para tudo, sem mudar nada: repõe, no teu serviço de sincronização, uma versão anterior do ficheiro que as Definições indicam.
 - **Resposta perdida:** se a ligação a uma ferramenta falhar a meio, o passo aparece como **Falhou**, mas pode ter tido efeito. Confirma antes de repetir.
 
 ## Da conversa ao que tens para fazer
 
 Cria o projeto «Viagem a Lisboa» e junta a tarefa «Comprar os bilhetes». Volta ao **Chat** para a encontrares em **Hoje**. No projeto podes ainda guardar decisões, reunir ficheiros e continuar as conversas sobre a viagem.
 
-Para repetir um pedido, abre **Agentes → Rotinas**. Escreve o que queres que aconteça, escolhe quando e carrega em **Criar**. Deixa **Permitir alterações** desligado se quiseres que o Cortex te peça primeiro. Se uma rotina falhar, abre **A última execução falhou** para perceberes porquê.
+Para repetir um pedido, abre **Agentes → Rotinas**. Escreve o que queres que aconteça, escolhe quando e carrega em **Criar**. Deixa **Permitir alterações** desligado se quiseres que o Cortex te peça primeiro. Uma rotina só envia mensagens sozinha com **Enviar mensagens e agir em sites** ligado. Se foi o assistente a criá-la e ela abre uma página indicada nas instruções, abre a rotina, confirma as instruções e carrega em **Guardar**. Se uma rotina falhar, abre **A última execução falhou** para perceberes porquê.
 
 O idioma e o tema estão em **Definições → Aparência**. A sincronização e a encriptação só aparecem com **Mostrar opções avançadas** ligado. Podes deixá-lo desligado durante todo o [primeiro percurso](v1-percurso.md). A lista completa do que mudou está no [registo de alterações](../changelog.md), em inglês.
