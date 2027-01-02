@@ -103,7 +103,7 @@ pub(super) async fn ask_model(
     match tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request)).await {
         Ok(Ok(response)) => Some(redactions.restore(&response.text())),
         Ok(Err(e)) => {
-            warn!("the {what}'s model failed: {e}");
+            warn!("the {what}'s model failed: {}", cleaned(&e));
             None
         }
         Err(_) => {

@@ -125,6 +125,11 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         // Web search parses whole result pages; their parser's debug output is noise.
         .level_for("html5ever", log::LevelFilter::Warn)
         .level_for("selectors", log::LevelFilter::Warn)
+        // It logs a service's message as it came; the turn logs it cleaned.
+        .level_for(
+            "rig_core::providers::openai::wire::chat::finish",
+            log::LevelFilter::Off,
+        )
         .build()
 }
 

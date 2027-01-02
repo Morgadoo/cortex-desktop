@@ -79,6 +79,8 @@ Off in release builds until package 4 is merged.
 - [ ] 4.6 npm scripts off, and the list of those not run
 - [ ] 4.7 Security review of packages 3 and 4. Before it, the encryption setting says that the cache of packages stays plain (design D5)
 - [ ] 4.8 [owner] Turn the store on for isolated commands on Linux. Only after the owner has read the review of 4.7 and what the store does, and a person has said yes to turning it on: no earlier yes counts for this, and no agent decides it. Then a user journey that installs a package from a registry on this computer
+  - Before it, the helper returns to the Linux packages: `scripts/build-package-relay.sh` and `--config src-tauri/tauri.relay.conf.json` in `release.yml`, `flatpak.yml` and `smoke.yml`, and its command in `docs/releasing.md`. The test in `scripts/third-party-licences.test.mjs` that keeps it out changes with it
+  - Its licence entry returns to `scripts/licences/list.json`. The helper is linked statically with the GNU C Library (LGPL-2.1-or-later), so first someone settles what that licence asks of a static program. The other way is to build it with musl, whose licence is MIT: that looks workable, as the helper uses only Rust's standard library and its crate builds no C code, but it needs the target `x86_64-unknown-linux-musl` and was not tried
 - [ ] 4.9 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
 ## 5. V1.11 `package-alerts` (M): reports that come later

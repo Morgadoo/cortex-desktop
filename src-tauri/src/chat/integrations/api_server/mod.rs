@@ -26,8 +26,10 @@ use crate::support::settings_file::SettingsFile;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Path as UrlPath, State};
+use axum::body::{to_bytes, Body};
+use axum::extract::{Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{from_fn_with_state, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -42,6 +44,8 @@ use crate::chat::store::write_json;
 
 pub const SECRET: &str = "api-server";
 pub const DEFAULT_PORT: u16 = 8484;
+/// The largest body of a request, as axum's extractors have it.
+const MAX_BODY: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
@@ -254,8 +258,50 @@ pub(crate) fn recent(server: &ApiServer) -> Vec<LogEntry> {
         .unwrap_or_default()
 }
 
+/// Lets a request through to `routes` only with the token, which is asked for before anything of
+/// the body is read, and with a body that is not too large.
+fn guarded<S: Clone + Send + Sync + 'static>(
+    routes: Router<S>,
+    token: Arc<String>,
+    log: RequestLog,
+) -> Router<S> {
+    routes.route_layer(from_fn_with_state((token, log), admit))
+}
+
+async fn admit(
+    State((token, log)): State<(Arc<String>, RequestLog)>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let started = std::time::Instant::now();
+    let path = request.uri().path();
+    let endpoint = path.strip_prefix("/v1").unwrap_or(path);
+    let endpoint = crate::support::text::clip(endpoint.trim_start_matches('/'), 60);
+    let (status, why) = if authorized(request.headers(), &token) {
+        let (head, body) = request.into_parts();
+        match to_bytes(body, MAX_BODY).await {
+            Ok(body) => return next.run(Request::from_parts(head, Body::from(body))).await,
+            Err(e) if e.to_string() == "length limit exceeded" => {
+                let why = "The body is larger than 2 MB.";
+                (StatusCode::PAYLOAD_TOO_LARGE, why)
+            }
+            Err(_) => (StatusCode::BAD_REQUEST, "The body did not arrive whole."),
+        }
+    } else {
+        let why = "Missing or wrong key (a bearer token or x-api-key).";
+        (StatusCode::UNAUTHORIZED, why)
+    };
+    record(&log, &endpoint, "", status, started);
+    match &*endpoint {
+        "messages" => anthropic_error(status, why),
+        ollama if ollama.starts_with("api/") => ollama_error(status, why),
+        _ => error(status, why),
+    }
+}
+
 fn router(ctx: Ctx) -> Router {
-    Router::new()
+    let (token, log) = (ctx.token.clone(), ctx.log.clone());
+    let routes = Router::new()
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/messages", post(messages))
@@ -266,8 +312,8 @@ fn router(ctx: Ctx) -> Router {
         .route("/api/version", get(ollama_version))
         .route("/api/tags", get(ollama_tags))
         .route("/api/chat", post(ollama_chat))
-        .route("/api/generate", post(ollama_generate))
-        .with_state(ctx)
+        .route("/api/generate", post(ollama_generate));
+    guarded(routes, token, log).with_state(ctx)
 }
 
 fn error(status: StatusCode, message: &str) -> Response {
@@ -312,10 +358,7 @@ fn upstream_status(error: &str) -> StatusCode {
     }
 }
 
-async fn models(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-    }
+async fn models(State(ctx): State<Ctx>) -> Response {
     let file = crate::chat::providers::load(&ctx.config_dir);
     let data: Vec<Value> = crate::chat::providers::models(&file)
         .await
@@ -327,10 +370,7 @@ async fn models(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
     Json(json!({ "object": "list", "data": data })).into_response()
 }
 
-async fn list_tasks(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-    }
+async fn list_tasks(State(ctx): State<Ctx>) -> Response {
     let data: Vec<Value> = crate::chat::tasks::load(&ctx.config_dir)
         .into_iter()
         .map(|t| json!({ "id": t.id, "title": t.title, "enabled": t.enabled, "schedule": crate::chat::tasks::describe(&t.frequency), "lastRun": t.last_run, "lastStatus": t.last_status }))
@@ -348,13 +388,9 @@ struct RunBody {
 /// Runs a scheduled task now, like a webhook routine; its result arrives as a new conversation.
 async fn run_task(
     State(ctx): State<Ctx>,
-    headers: HeaderMap,
     UrlPath(id): UrlPath<String>,
     body: Option<Json<RunBody>>,
 ) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-    }
     let Some(mut task) = crate::chat::tasks::load(&ctx.config_dir)
         .into_iter()
         .find(|t| t.id == id)
@@ -453,25 +489,20 @@ pub(in crate::chat::integrations) fn request_of(
 
 async fn chat(
     State(ctx): State<Ctx>,
-    headers: HeaderMap,
     body: Result<Json<ChatBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let started = std::time::Instant::now();
     let model = body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
     let log = ctx.log.clone();
-    let response = chat_inner(ctx, headers, body).await;
+    let response = chat_inner(ctx, body).await;
     record(&log, "chat/completions", &model, response.status(), started);
     response
 }
 
 async fn chat_inner(
     ctx: Ctx,
-    headers: HeaderMap,
     body: Result<Json<ChatBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-    }
     let Ok(Json(body)) = body else {
         return error(
             StatusCode::BAD_REQUEST,
@@ -623,6 +654,51 @@ mod tests {
         assert!(
             authorized(&anthropic, "cortex-abc"),
             "Anthropic clients send x-api-key"
+        );
+    }
+
+    /// Sends the head of a request, then `body`: the status, or `None` while it waits for more.
+    async fn status(port: u16, head: &str, body: &str) -> Option<u16> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await;
+        let mut stream = stream.unwrap();
+        let sent = format!("POST /v1/messages HTTP/1.1\r\nhost: x\r\n{head}\r\n\r\n{body}");
+        stream.write_all(sent.as_bytes()).await.unwrap();
+        let mut got = [0; 12];
+        let waits = std::time::Duration::from_secs(3);
+        let answer = tokio::time::timeout(waits, stream.read_exact(&mut got)).await;
+        answer.ok()?.unwrap();
+        std::str::from_utf8(&got[9..]).unwrap().parse().ok()
+    }
+
+    #[tokio::test]
+    async fn the_token_is_asked_for_before_a_body_is_read_and_a_body_has_a_limit() {
+        let log = RequestLog::default();
+        let routes = Router::new().route("/v1/messages", post(|body: String| async { body }));
+        let app = guarded(routes, Arc::new("cortex-abc".into()), log.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let own = |n: usize| format!("x-api-key: cortex-abc\r\ncontent-length: {n}");
+        // The body never comes.
+        assert_eq!(status(port, "content-length: 2", "").await, Some(401));
+        assert_eq!(status(port, &own(2), "").await, None);
+        assert_eq!(status(port, &own(2), "hi").await, Some(200));
+        let largest = "x".repeat(MAX_BODY);
+        assert_eq!(status(port, &own(MAX_BODY), &largest).await, Some(200));
+        let larger = format!("{largest}x");
+        assert_eq!(status(port, &own(MAX_BODY + 1), &larger).await, Some(413));
+        // One that does not say its length.
+        let head = "x-api-key: cortex-abc\r\ntransfer-encoding: chunked";
+        let parts = format!("{:x}\r\n{larger}\r\n", MAX_BODY + 1);
+        assert_eq!(status(port, head, &parts).await, Some(413));
+        let log = log.lock().unwrap();
+        // The one that left before its body came is noted whenever the server sees it.
+        let seen = log.iter().filter(|e| e.status != 400);
+        let seen: Vec<_> = seen.map(|e| (&*e.endpoint, e.status)).collect();
+        assert_eq!(
+            seen,
+            [("messages", 413), ("messages", 413), ("messages", 401)]
         );
     }
 
