@@ -420,3 +420,11 @@ After separating the history controller from the live view, a confirmation run m
 125 / 86 / 82 ms (median 86 ms), 15 mounted turns and 24,347 bytes per response. RSS was
 612,520 → 615,212 KiB. The different idle readings illustrate why the single RSS samples
 should be treated as observations rather than a fixed memory saving.
+
+## Performance in the profile menu
+
+The last 7 or 30 days include requests started on this computer. Only top-level requests with a measured split contribute time. The engine already merges simultaneous waits. Each request gives its remaining milliseconds to approval waits, service retries, model attempts and tool batches in that order. Other is the remainder. Missing clocks and external programs are excluded from the split. Worker calls contribute usage without adding their elapsed time again.
+
+Tool times exclude approval and use completed calls, including failures. Medians use nearest rank. Model replies include successful internal calls. First output includes thinking. Steps show completion times. Only known costs count; estimates and ambiguous old zeroes are unpriced. The separate monthly breakdown keeps the full usage of chats active this UTC month, grouped by last model and agent.
+
+The ignored `performance::tests::thirty_days` fixture measures 1,800 requests with eight model and fifteen tool calls each. A local debug run took 388 ms to read and group them and 450 ms including JSON serialization.

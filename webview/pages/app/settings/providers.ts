@@ -474,7 +474,7 @@ function privateOffSendsRow(): HTMLElement {
 /** The cards of this module and of `models.ts`, by the schema's setting id (see `cards.ts`). */
 export const providerCards = {
   'providers-and-api-keys': providersCard,
-  'spent-this-month': spentMonthRow,
+  'spent-this-month': (ctx) => spentMonthRow(ctx.close),
   'built-in-models': localModelsCard,
   'device-for-local-models': localDeviceCard,
   'local-model-per-profile': { within: 'model-profiles' },

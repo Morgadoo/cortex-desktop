@@ -3,7 +3,6 @@
 .md-btn{min-width:30px;height:28px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:none;color:var(--text-muted);font: var(--fw-semibold) var(--fs-xs)/var(--lh-none) var(--cortex-font-sans,inherit);cursor:pointer}
 .md-btn:hover{background:var(--bg-elevated);color:var(--text);border-color:var(--border)}
 .md-italic{font-style:italic}.md-strike{text-decoration:line-through}.md-code,.md-codeblock{font-family:var(--font-mono,monospace)}
-.usage-row>span:nth-child(n+3){text-align:right}
 
 .sources-heading{margin:10px 0 4px}
 .source-entry.found{opacity:.85}

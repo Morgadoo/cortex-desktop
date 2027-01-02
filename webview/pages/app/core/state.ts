@@ -13,7 +13,7 @@ import type { CodeTask, LiveRun, Repo, Task, TaskActivity } from './generated/ip
 // Knowledge outside a project is one page, the Library, at a tab (`core/library.ts`).
 // `activity`: what needs the person, works and is done (`pages/activity.ts`, R6.18).
 // `packages`: the code packages of the repositories (`pages/packages.ts`, V1.8).
-export type Page = 'connections' | 'scheduled' | 'activity' | 'agents' | 'library' | 'chats' | 'projects' | 'packages';
+export type Page = 'connections' | 'scheduled' | 'activity' | 'agents' | 'library' | 'chats' | 'projects' | 'packages' | 'performance';
 
 export type View =
   // `code`: the Code pillar's new session (a folder to work in), not a plain new chat.
