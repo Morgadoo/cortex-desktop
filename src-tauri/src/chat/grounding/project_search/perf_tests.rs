@@ -4,7 +4,7 @@ use super::*;
 use crate::chat::artifact_gate::Reader;
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::decision_log::{self, Source};
-use crate::chat::grounding::notes as folder;
+use crate::chat::grounding::{notes as folder, project_rules};
 use crate::chat::project_notebook::{fingerprint, stored as notebook, Record, Written};
 use crate::chat::store::{save_conversation, save_projects, Conversation};
 
@@ -34,6 +34,15 @@ fn seed(dir: &Path, root: &Path, entries: bool, confidential: bool, versions: us
         std::fs::create_dir_all(&folder).unwrap();
         let lines: Vec<String> = (0..8).map(|k| text(10_000 + n * 8 + k, 90)).collect();
         std::fs::write(folder.join(format!("Note {n}.md")), lines.join("\n\n")).unwrap();
+    }
+    // One rule and the note that breaks it, for `rules_check`.
+    let rule = "---\nkind: required\non: Vision\nproperty: owner\n---\nAn owner is named";
+    for (file, text) in [
+        ("Regras/Owner.md", rule),
+        ("Visão/Mine.md", "---\ntype: Vision\n---\nMine"),
+    ] {
+        std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        std::fs::write(root.join(file), text).unwrap();
     }
     if entries {
         let chat = |n: usize| format!("entry-chat-{}", n % 50);
@@ -77,7 +86,8 @@ fn seed(dir: &Path, root: &Path, entries: bool, confidential: bool, versions: us
     project
 }
 
-/// One JSON line for each case: the first search after a start and the median of ten later ones.
+/// One JSON line for each call and case: the first after a start and the median of ten later ones.
+/// `rules_check` reads on other threads, whose files are not counted.
 #[test]
 #[ignore = "a measurement: run it with --release (docs/performance.md)"]
 fn perf_baseline_notes() {
@@ -92,24 +102,35 @@ fn perf_baseline_notes() {
         ("200 open, 200 versions", true, false, 200),
         ("200 confidential, 200 versions", true, true, 200),
     ] {
-        for reader in [Reader::Cloud, Reader::Here] {
+        let readers = [Reader::Cloud, Reader::Here];
+        for (call, reader) in ["search", "rules_check"]
+            .iter()
+            .flat_map(|c| readers.map(|r| (*c, r)))
+        {
             let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
             let project = seed(data.path(), root.path(), entries, confidential, versions);
             let (mut ms, mut reads) = (Vec::new(), Vec::new());
             for _ in 0..11 {
-                let gate = Gate::new(reader);
-                let asked = search(data.path(), &project, "asks", "copper lantern 42", &gate);
+                let (dir, gate) = (data.path(), Gate::new(reader));
+                let asked = async {
+                    if call == "search" {
+                        let found = search(dir, &project, "asks", "copper lantern 42", &gate).await;
+                        return found.0.len();
+                    }
+                    let found = project_rules::check_for(dir.into(), "p".into(), vec![], &gate);
+                    found.await.unwrap().len()
+                };
                 let start = std::time::Instant::now();
-                let ((found, _), read) = cortex_store::io_stats::count(|| run.block_on(asked));
+                let (found, read) = cortex_store::io_stats::count(|| run.block_on(asked));
                 ms.push(start.elapsed().as_secs_f64() * 1_000.0);
                 reads.push(read);
-                assert!(!found.is_empty());
+                assert!(found > 0, "{call} {case}");
             }
             let first = ms.remove(0);
             ms.sort_by(f64::total_cmp);
             let report = json!({
-                "case": case, "reader": format!("{reader:?}"), "first_ms": first, "later_p50_ms": ms[5],
-                "first_reads": reads[0], "later_reads": reads[10],
+                "call": call, "case": case, "reader": format!("{reader:?}"), "first_ms": first,
+                "later_p50_ms": ms[5], "first_reads": reads[0], "later_reads": reads[10],
             });
             println!("{report}");
         }
