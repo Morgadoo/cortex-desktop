@@ -8,6 +8,8 @@
 
 ### Added
 
+- Open Performance under your name to see where time went, what requests cost and which steps failed over 7 or 30 days. The monthly breakdown by model and agent is still there.
+
 - “Code packages”, in Code, shows what your repositories use that others made and whether something is known against it, with one next step for each. It is compared on your computer with a list that comes with Cortex: nothing is sent, and what could not be checked is said.
 - When Cortex tries an app it made, it also checks that the app fits its place in the chat, and not only a large window.
 - When Cortex tries an app and improves it before the end, the chat shows one answer: the last. What it said before opens from the steps.

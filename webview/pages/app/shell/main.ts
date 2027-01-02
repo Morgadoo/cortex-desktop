@@ -256,6 +256,8 @@ function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View | Prom
       return new ChatsPage();
     case 'scheduled':
       return new TasksPage();
+    case 'performance':
+      return import('../pages/performance').then(({ performancePage }) => performancePage);
     case 'activity':
       return import('../pages/activity-page').then(
         ({ ActivityPage }) =>

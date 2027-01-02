@@ -6,10 +6,9 @@ import { icon } from '../ui/icons';
 import { modal, popover } from '../ui/overlay';
 import { openSettings } from '../settings/index';
 import { setTheme, storedTheme } from '../theme/theme';
-import { state } from '../core/state';
+import { navigate, state } from '../core/state';
 import { modalHeader } from '../ui/ui';
 import { openAbout } from './about';
-import { openUsageBreakdown } from './usage';
 import { monthCost, spendLine } from '../core/spend';
 import { userAvatar } from '../ui/user-avatar';
 import { pressed } from '../ui/kept-row';
@@ -81,11 +80,11 @@ export function renderFooter(): HTMLElement {
       'button',
       {
         class: 'usage-gauge',
-        title: 'Usage by model and by agent',
+        title: 'Performance',
         on: {
           click: () => {
             close();
-            openUsageBreakdown();
+            navigate({ kind: 'page', page: 'performance' });
           },
         },
       },
